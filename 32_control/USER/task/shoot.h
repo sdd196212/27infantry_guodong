@@ -97,6 +97,10 @@
 #define FRICTION_MOTOR_RIGHT_SPEED_PID_MAX_OUT 16000.0f
 #define FRICTION_MOTOR_RIGHT_SPEED_PID_MAX_IOUT 2000.0f
 
+// 允许发射的摩擦轮速度误差范围 (单位: rpm 或 vector，取决于你的单位)
+// 建议设置在目标速度的 5% 以内
+#define SHOOT_FRIC_SPEED_ERROR_LIMIT 100.0f
+
 
 
 typedef enum
@@ -183,6 +187,8 @@ typedef struct
 
   uint16_t heat_limit;
   uint16_t heat;
+  uint8_t manual_shoot;
+  
 } shoot_control_t;
 
 // 由于射击和云台使用同一个can的id故也射击任务在云台任务中执行

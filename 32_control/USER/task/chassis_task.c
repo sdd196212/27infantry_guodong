@@ -477,6 +477,23 @@ static void B_Chassis_Set_Contorl(chassis_move_t *chassis_move_control)
     chassis_move_control->chassis_cmd_slow_set_vx.out = 0.0f;
     chassis_move_control->chassis_cmd_slow_set_vy.out = 0.0f;
   }
+  else if (chassis_move_control->chassis_mode == CHASSIS_SPIN_chassis_mode_e)		
+    {
+        // 1. 给底盘赋予一直旋转的角速度
+        if(spin_flag == 1)      chassis_move_control->wz_set = 7.0f; // 逆时针
+        else if(spin_flag == 2) chassis_move_control->wz_set = -7.0f; // 顺时针
+
+        // 2. 限制平移速度
+        vx_set = fp32_constrain(vx_set, chassis_move_control->vx_min_speed, chassis_move_control->vx_max_speed);
+        vy_set = fp32_constrain(vy_set, chassis_move_control->vy_min_speed, chassis_move_control->vy_max_speed);
+		
+        // 3. 核心：读取电机编码器的相对角度进行底盘坐标系旋转，保证平移始终朝向云台正前方
+        sin_yaw = arm_sin_f32(-chassis_move_control->chassis_yaw_motor->relative_angle);
+        cos_yaw = arm_cos_f32(-chassis_move_control->chassis_yaw_motor->relative_angle);
+        
+        chassis_move_control->vx_set = cos_yaw * vx_set + sin_yaw * vy_set;
+        chassis_move_control->vy_set = -sin_yaw * vx_set + cos_yaw * vy_set;
+    }
 }
 
 /**
@@ -554,8 +571,8 @@ static void B_Chassis_Control_Loop(chassis_move_t *chassis_move_control_loop)
     PID_calc(&chassis_move_control_loop->motor_speed_pid[i], chassis_move_control_loop->motor_chassis[i].speed, chassis_move_control_loop->motor_chassis[i].speed_set);
   }
 
-  // 功率控制 TODO:
-  chassis_power_control(chassis_move_control_loop);
+  // // 功率控制 TODO:
+  // chassis_power_control(chassis_move_control_loop);
 
   // 赋值电流值
   for (i = 0; i < 4; i++)

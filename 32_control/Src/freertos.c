@@ -143,56 +143,56 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
 
-  //  // usbæ•°æ®å‘é?ä»»åŠ?
+  //  // usbæ•°æ®å‘ï¿½?ï¿½ä»»ï¿??
   osThreadDef(USBTask, usb_task, osPriorityNormal, 0, 128);
   usb_task_handle = osThreadCreate(osThread(USBTask), NULL);
 
-	//Ğ£ÑéÈÎÎñ±£Áô£¬·ÀÖ¹ÔÚÈü³¡ÉÏÍ»È»³öÏÖÊı¾İĞ£Ñé´íÎó
-  //Ğ£ÑéÈÎÎñ
-  osThreadDef(cali, calibrate_task, osPriorityNormal, 0, 512);
-  calibrate_tast_handle = osThreadCreate(osThread(cali), NULL);
+	//Ğ£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö¹ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Í»È»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ğ£ï¿½ï¿½ï¿½ï¿½ï¿?
+  //Ğ£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+//  osThreadDef(cali, calibrate_task, osPriorityNormal, 0, 512);
+//  calibrate_tast_handle = osThreadCreate(osThread(cali), NULL);
 
-  //¼ì²âÈÎÎñ
-  osThreadDef(DETECT, detect_task, osPriorityNormal, 0, 256);
-  detect_handle = osThreadCreate(osThread(DETECT), NULL);
+  //ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿?
+  // osThreadDef(DETECT, detect_task, osPriorityNormal, 0, 256);
+  // detect_handle = osThreadCreate(osThread(DETECT), NULL);
 
-  //²ÃÅĞÏµÍ³
-  osThreadDef(referee, referee_usart_task, osPriorityNormal, 0, 256);
-  referee_task_handle = osThreadCreate(osThread(referee), NULL);
+  //ï¿½ï¿½ï¿½ï¿½ÏµÍ³
+  // osThreadDef(referee, referee_usart_task, osPriorityNormal, 0, 256);
+  // referee_task_handle = osThreadCreate(osThread(referee), NULL);
 
-  //»æÖÆUI½çÃæÈÎÎñ
-   osThreadDef(draw, draw_UI_task, osPriorityNormal, 0, 256);
-   draw_handle = osThreadCreate(osThread(draw), NULL);
+  //ï¿½ï¿½ï¿½ï¿½UIï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+//   osThreadDef(draw, draw_UI_task, osPriorityNormal, 0, 256);
+//   draw_handle = osThreadCreate(osThread(draw), NULL);
 
-//  //µçÔ´²ÉÑùºÍ¼ÆËãµçÔ´°Ù·Ö±È
+//  //ï¿½ï¿½Ô´ï¿½ï¿½ï¿½ï¿½ï¿½Í¼ï¿½ï¿½ï¿½ï¿½Ô´ï¿½Ù·Ö±ï¿?
 //  osThreadDef(BATTERY_VOLTAGE, battery_voltage_task, osPriorityNormal, 0, 128);
 //  battery_voltage_handle = osThreadCreate(osThread(BATTERY_VOLTAGE), NULL);
 
-  //led RGBÈÎÎñ
+  //led RGBï¿½ï¿½ï¿½ï¿½
   osThreadDef(led, led_RGB_flow_task, osPriorityNormal, 0, 128);
   led_RGB_flow_handle = osThreadCreate(osThread(led), NULL);
 
-  //imuÈÎÎñ
+  //imuï¿½ï¿½ï¿½ï¿½
   osThreadDef(imuTask, INS_task, osPriorityRealtime, 0, 1024);
   imuTaskHandle = osThreadCreate(osThread(imuTask), NULL);
 
-//  //µ×ÅÌÈÎÎñ
+//  //ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
   osThreadDef(ChassisTask, chassis_task, osPriorityAboveNormal, 0, 512);
   chassisTaskHandle = osThreadCreate(osThread(ChassisTask), NULL);
 
-  //ÔÆÌ¨ÈÎÎñ
+  //ï¿½ï¿½Ì¨ï¿½ï¿½ï¿½ï¿½
   osThreadDef(gimbalTask, gimbal_task, osPriorityHigh, 0, 512);
   gimbalTaskHandle = osThreadCreate(osThread(gimbalTask), NULL);
 
 
 
-// ÒÔÏÂÁ½¸öÈÎÎñÔÚÄ¿Ç°³µÖĞ¾ùÎ´Ê¹ÓÃ£¬¿ÉÒÔÉ¾³ı
+// ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ä¿Ç°ï¿½ï¿½ï¿½Ğ¾ï¿½Î´Ê¹ï¿½Ã£ï¿½ï¿½ï¿½ï¿½ï¿½É¾ï¿½ï¿½
 
-//  //¶æ»úÈÎÎñ
+//  //ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿?
 //	osThreadDef(SERVO, servo_task, osPriorityNormal, 0, 128);
 //	servo_task_handle = osThreadCreate(osThread(SERVO), NULL);
 
-  //  //²âÊÔÈÎÎñ
+  //  //ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
   //  osThreadDef(UserTest_Task, usere_test_task, osPriorityNormal, 0, 1024);
   //  usb_task_handle = osThreadCreate(osThread(UserTest_Task), NULL);
 

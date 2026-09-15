@@ -17,47 +17,89 @@
 #include "remote.h"
 
 // pitch 速度环 PID参数以及 PID最大输出，积分输出
-#define PITCH_SPEED_PID_KP 10000.0f
-#define PITCH_SPEED_PID_KI 20.0f
-#define PITCH_SPEED_PID_KD 3.0f
+
+#define PITCH_SPEED_PID_KP 7500.0f
+
+#define PITCH_SPEED_PID_KI 15.0f
+
+#define PITCH_SPEED_PID_KD 0.00f
+
 #define PITCH_SPEED_PID_MAX_OUT 30000.0f
+
 #define PITCH_SPEED_PID_MAX_IOUT 15000.0f
 
+
+
 // yaw 速度环 PID参数以及 PID最大输出，积分输出
+
 #define YAW_SPEED_PID_KP 12500.0f
+
 #define YAW_SPEED_PID_KI 30.0f
+
 #define YAW_SPEED_PID_KD 0.0f
+
 #define YAW_SPEED_PID_MAX_OUT 30000.0f
+
 #define YAW_SPEED_PID_MAX_IOUT 10000.0f
 
+
+
 // pitch 角度环 角度由陀螺仪解算 PID参数以及 PID最大输出，积分输出
-#define PITCH_GYRO_ABSOLUTE_PID_KP 15.0f
+
+#define PITCH_GYRO_ABSOLUTE_PID_KP 25.0f
+
 #define PITCH_GYRO_ABSOLUTE_PID_KI 0.0f
-#define PITCH_GYRO_ABSOLUTE_PID_KD 0.4f
+
+#define PITCH_GYRO_ABSOLUTE_PID_KD 0.8f
+
+
 
 #define PITCH_GYRO_ABSOLUTE_PID_MAX_OUT 10.0f
+
 #define PITCH_GYRO_ABSOLUTE_PID_MAX_IOUT 0.0f
 
+
+
 // yaw 角度环 角度由陀螺仪解算 PID参数以及 PID最大输出，积分输出
+
 #define YAW_GYRO_ABSOLUTE_PID_KP 16.0f
+
 #define YAW_GYRO_ABSOLUTE_PID_KI 0.0f
+
 #define YAW_GYRO_ABSOLUTE_PID_KD 0.3f
+
 #define YAW_GYRO_ABSOLUTE_PID_MAX_OUT 10.0f
+
 #define YAW_GYRO_ABSOLUTE_PID_MAX_IOUT 0.0f
 
+
+
 // pitch 角度环 角度由编码器 PID参数以及 PID最大输出，积分输出
-#define PITCH_ENCODE_RELATIVE_PID_KP 15.0f
+
+#define PITCH_ENCODE_RELATIVE_PID_KP 20.0f
+
 #define PITCH_ENCODE_RELATIVE_PID_KI 0.00f
+
 #define PITCH_ENCODE_RELATIVE_PID_KD 0.0f
 
+
+
 #define PITCH_ENCODE_RELATIVE_PID_MAX_OUT 10.0f
+
 #define PITCH_ENCODE_RELATIVE_PID_MAX_IOUT 0.0f
 
+
+
 // yaw 角度环 角度由编码器 PID参数以及 PID最大输出，积分输出
+
 #define YAW_ENCODE_RELATIVE_PID_KP 26.0f
+
 #define YAW_ENCODE_RELATIVE_PID_KI 0.0f
-#define YAW_ENCODE_RELATIVE_PID_KD 0.0f
-#define YAW_ENCODE_RELATIVE_PID_MAX_OUT 10.0f
+
+#define YAW_ENCODE_RELATIVE_PID_KD 1.5f
+
+#define YAW_ENCODE_RELATIVE_PID_MAX_OUT 10000.0f
+
 #define YAW_ENCODE_RELATIVE_PID_MAX_IOUT 0.0f
 
 // 任务初始化 空闲一段时间
@@ -85,11 +127,11 @@
 #define PITCH_RC_SEN -0.000006f // 0.005
 
 
-#define YAW_MOUSE_SEN 0.0001f
-#define YAW_MOUSE_SEN_AIMING	0.00005f
+#define YAW_MOUSE_SEN 0.001f
+#define YAW_MOUSE_SEN_AIMING	0.0001f
 
 
-#define PITCH_MOUSE_SEN 0.00003f
+#define PITCH_MOUSE_SEN 0.00015f
 
 
 
@@ -128,8 +170,8 @@
 
 // 云台校准中值的时候，发送原始电流值，以及堵转时间，通过陀螺仪判断堵转
 #define GIMBAL_CALI_MOTOR_SET 7000
-#define GIMBAL_CALI_MOTOR_PITCH_SET		10000
-#define GIMBAL_CALI_STEP_TIME 2000
+#define GIMBAL_CALI_MOTOR_PITCH_SET		15000
+#define GIMBAL_CALI_STEP_TIME 1000
 #define GIMBAL_CALI_GYRO_LIMIT 0.1f
 
 #define GIMBAL_CALI_PITCH_MAX_STEP 1
@@ -147,6 +189,14 @@
 // 电机编码值转化成角度值
 #ifndef MOTOR_ECD_TO_RAD
 #define MOTOR_ECD_TO_RAD 0.000766990394f //      2*  PI  /8192
+
+// 定义自瞄增益：值越大，响应越快，但太大(>10)会震荡
+// 建议调试范围：2.0 ~ 6.0
+#define AUTO_AIM_YAW_GAIN   6.0f  
+#define AUTO_AIM_PITCH_GAIN 6.0f
+// 定义自动回中的速度系数 (建议 0.01f ~ 0.05f)
+// 值越小回中越柔和，值越大回中越快
+#define RETURN_SPEED_FACTOR 0.02f 
 
 #endif
 /**

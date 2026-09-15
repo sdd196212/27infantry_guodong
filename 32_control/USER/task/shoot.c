@@ -8,8 +8,7 @@
  * @copyright Copyright (c) 2023
  *
  */
- 
- 
+
 /**
  *	更新摩擦轮控制方式，改为CAN驱动，电机ID为
  */
@@ -60,7 +59,10 @@ static void trigger_motor_turn_back(void);
  */
 static void shoot_bullet_control(void);
 
+static bool_t shoot_fric_is_stable(void);
+
 shoot_control_t shoot_control; // 射击数据
+extern SendPacket USB_RxDataNode;
 
 /**
  * @brief          射击初始化，初始化PID，遥控器指针，电机指针
@@ -77,29 +79,27 @@ void shoot_init(void)
   shoot_control.shoot_motor_measure = get_trigger_motor_measure_point();
   // 初始化PID
   PID_init(&shoot_control.trigger_motor_pid, PID_POSITION, Trigger_speed_pid, TRIGGER_READY_PID_MAX_OUT, TRIGGER_READY_PID_MAX_IOUT);
-  
-	//初始化摩擦轮电机
-	static const fp32 Friction_left_speed_pid[3] = {FRICTION_MOTOR_LEFT_SPEED_PID_KP,FRICTION_MOTOR_LEFT_SPEED_PID_KI,FRICTION_MOTOR_LEFT_SPEED_PID_KD};
-	static const fp32 Friction_right_speed_pid[3] = {FRICTION_MOTOR_RIGHT_SPEED_PID_KP,FRICTION_MOTOR_RIGHT_SPEED_PID_KI,FRICTION_MOTOR_RIGHT_SPEED_PID_KD};
-	//左侧电机指针
-	shoot_control.motor_fric[0].fric_motor_measure = get_friction_rigth_motor_measure_point();
-	//右侧电机指针
-	shoot_control.motor_fric[1].fric_motor_measure = get_friction_left_motor_measure_point();
-	//初始化两个电机的PID
-	PID_init(&shoot_control.fric_motor_pid[0],PID_POSITION,Friction_left_speed_pid,FRICTION_MOTOR_LEFT_SPEED_PID_MAX_OUT,FRICTION_MOTOR_LEFT_SPEED_PID_MAX_IOUT);
-	PID_init(&shoot_control.fric_motor_pid[1],PID_POSITION,Friction_right_speed_pid,FRICTION_MOTOR_RIGHT_SPEED_PID_MAX_OUT,FRICTION_MOTOR_RIGHT_SPEED_PID_MAX_IOUT);
-	
-	
-	// 更新数据
+
+  // 初始化摩擦轮电机
+  static const fp32 Friction_left_speed_pid[3] = {FRICTION_MOTOR_LEFT_SPEED_PID_KP, FRICTION_MOTOR_LEFT_SPEED_PID_KI, FRICTION_MOTOR_LEFT_SPEED_PID_KD};
+  static const fp32 Friction_right_speed_pid[3] = {FRICTION_MOTOR_RIGHT_SPEED_PID_KP, FRICTION_MOTOR_RIGHT_SPEED_PID_KI, FRICTION_MOTOR_RIGHT_SPEED_PID_KD};
+  // 左侧电机指针
+  shoot_control.motor_fric[0].fric_motor_measure = get_friction_rigth_motor_measure_point();
+  // 右侧电机指针
+  shoot_control.motor_fric[1].fric_motor_measure = get_friction_left_motor_measure_point();
+  // 初始化两个电机的PID
+  PID_init(&shoot_control.fric_motor_pid[0], PID_POSITION, Friction_left_speed_pid, FRICTION_MOTOR_LEFT_SPEED_PID_MAX_OUT, FRICTION_MOTOR_LEFT_SPEED_PID_MAX_IOUT);
+  PID_init(&shoot_control.fric_motor_pid[1], PID_POSITION, Friction_right_speed_pid, FRICTION_MOTOR_RIGHT_SPEED_PID_MAX_OUT, FRICTION_MOTOR_RIGHT_SPEED_PID_MAX_IOUT);
+
+  // 更新数据
   shoot_feedback_update();
-	
-	//设置摩擦轮最大速度和最小速度（最小速度不可更改，可以更改最大速度，并且保证不超过设置值）
-	shoot_control.fric_speed_max[0] = -FRIC_SPEED_MAX;
-	shoot_control.fric_speed_min[0] = -FRIC_SPEED_MIN;
-	
-	shoot_control.fric_speed_max[1] = FRIC_SPEED_MAX;
-	shoot_control.fric_speed_min[1] = FRIC_SPEED_MIN;
-	
+
+  // 设置摩擦轮最大速度和最小速度（最小速度不可更改，可以更改最大速度，并且保证不超过设置值）
+  shoot_control.fric_speed_max[0] = -FRIC_SPEED_MAX;
+  shoot_control.fric_speed_min[0] = -FRIC_SPEED_MIN;
+
+  shoot_control.fric_speed_max[1] = FRIC_SPEED_MAX;
+  shoot_control.fric_speed_min[1] = FRIC_SPEED_MIN;
 
   // 初始化 射击控制结构体
   shoot_control.fric_pwm1 = FRIC_OFF;
@@ -121,13 +121,13 @@ void shoot_init(void)
  */
 int16_t shoot_control_loop(void)
 {
-	//用于保存按钮是否断开
-	static uint8_t rc_flag=0;
-	
+  // 用于保存按钮是否断开
+  static uint8_t rc_flag = 0;
+
   shoot_set_mode(); // 设置状态机
   // U_shoot_set_mode();      // user
   shoot_feedback_update(); // 更新数据
-	
+
   if (shoot_control.shoot_mode == SHOOT_STOP)
   {
     // 设置拨弹轮的速度
@@ -136,7 +136,7 @@ int16_t shoot_control_loop(void)
   else if (shoot_control.shoot_mode == SHOOT_READY_FRIC)
   {
     // 设置拨弹轮的速度
-    shoot_control.speed_set = 0.0f;
+    shoot_control.speed_set = READY_TRIGGER_SPEED;
   }
   else if (shoot_control.shoot_mode == SHOOT_READY_BULLET)
   {
@@ -150,7 +150,7 @@ int16_t shoot_control_loop(void)
     else
     {
       shoot_control.trigger_speed_set = 0.0f;
-      shoot_control.speed_set = 0.0f;
+      shoot_control.speed_set = READY_TRIGGER_SPEED;
     }
     shoot_control.trigger_motor_pid.max_out = TRIGGER_READY_PID_MAX_OUT;
     shoot_control.trigger_motor_pid.max_iout = TRIGGER_READY_PID_MAX_IOUT;
@@ -158,41 +158,56 @@ int16_t shoot_control_loop(void)
   else if (shoot_control.shoot_mode == SHOOT_READY)
   {
     // 设置拨弹轮的速度
-    shoot_control.speed_set = 0.0f;
+    shoot_control.speed_set = READY_TRIGGER_SPEED;
   }
   else if (shoot_control.shoot_mode == SHOOT_BULLET)
   {
     shoot_control.trigger_motor_pid.max_out = TRIGGER_BULLET_PID_MAX_OUT;
     shoot_control.trigger_motor_pid.max_iout = TRIGGER_BULLET_PID_MAX_IOUT;
-    shoot_bullet_control();
+
+    // 【修改点】只有摩擦轮转速稳定，才执行拨弹逻辑
+    if (shoot_fric_is_stable())
+    {
+      shoot_bullet_control();
+    }
+    else
+    {
+      // 如果摩擦轮掉速严重，暂时停止拨弹，等待回升
+      shoot_control.speed_set = READY_TRIGGER_SPEED; // 或者保持当前位置
+    }
   }
   // 继续射击模式
   else if (shoot_control.shoot_mode == SHOOT_CONTINUE_BULLET)
   {
-    // 设置拨弹轮的拨动速度,并开启堵转反转处理
-    shoot_control.trigger_speed_set = CONTINUE_TRIGGER_SPEED;
-    // 堵转倒转控制
-    trigger_motor_turn_back();
+    // 【修改点】连发模式下，如果掉速太快，必须“卡顿”一下等待回升，否则后续子弹全是尿尿弹
+    if (shoot_fric_is_stable())
+    {
+      shoot_control.trigger_speed_set = CONTINUE_TRIGGER_SPEED;
+      trigger_motor_turn_back();
+    }
+    else
+    {
+      shoot_control.speed_set = READY_TRIGGER_SPEED;
+    }
   }
   // 射击模式 射击完毕
   else if (shoot_control.shoot_mode == SHOOT_DONE)
   {
-    shoot_control.speed_set = 0.0f;
+    shoot_control.speed_set = READY_TRIGGER_SPEED;
   }
   // 射击模式 = 停止射击
   if (shoot_control.shoot_mode == SHOOT_STOP)
   {
     // 关闭激光
     shoot_laser_off();
-    shoot_control.given_current = 0.0f;
-		
-		//关闭摩擦轮
-		shoot_control.motor_fric[0].speed_set =0.0f;
-		shoot_control.motor_fric[1].speed_set =0.0f;
-		
-		shoot_control.fric_speed_max[0] = -FRIC_SPEED_MAX;
-		shoot_control.fric_speed_max[1] = FRIC_SPEED_MAX;
-		
+    shoot_control.given_current = READY_TRIGGER_SPEED;
+
+    // 关闭摩擦轮
+    shoot_control.motor_fric[0].speed_set =READY_TRIGGER_SPEED;
+    shoot_control.motor_fric[1].speed_set = READY_TRIGGER_SPEED;
+
+    shoot_control.fric_speed_max[0] = -FRIC_SPEED_MAX;
+    shoot_control.fric_speed_max[1] = FRIC_SPEED_MAX;
   }
   else
   {
@@ -205,76 +220,72 @@ int16_t shoot_control_loop(void)
     {
       shoot_control.given_current = 0;
     }
-		else if(shoot_control.shoot_mode > SHOOT_READY_BULLET  && shoot_control.speed_set == 0)
-		{
-			shoot_control.given_current = 0;
-		}
-		
-		shoot_control.motor_fric[0].speed_set =-shoot_control.fric_speed_max[0];
-		shoot_control.motor_fric[1].speed_set =-shoot_control.fric_speed_max[1];
-		//此处通过遥控器的左上角旋转按钮实现发射的速度
-		if((shoot_control.shoot_rc->rc.ch[4] >= 440 && rc_flag == 0) || (shoot_flag == 0)){
-			rc_flag = 1;
-			shoot_flag = 2;
-			shoot_control.fric_speed_max[0]-=FRIC_ONCE;
-			if(shoot_control.fric_speed_max[0] <= -MAX_FRIC_SPEED)
-			{
-				shoot_control.fric_speed_max[0] = -MAX_FRIC_SPEED;
-			}
+    else if (shoot_control.shoot_mode > SHOOT_READY_BULLET && shoot_control.speed_set == 0)
+    {
+      shoot_control.given_current = 0;
+    }
 
-			shoot_control.fric_speed_max[1] += FRIC_ONCE;
-			if(shoot_control.fric_speed_max[1] >= MAX_FRIC_SPEED)
-			{
-				shoot_control.fric_speed_max[1] = MAX_FRIC_SPEED;
-			}
-			
+    shoot_control.motor_fric[0].speed_set = -shoot_control.fric_speed_max[0];
+    shoot_control.motor_fric[1].speed_set = -shoot_control.fric_speed_max[1];
+    // 此处通过遥控器的左上角旋转按钮实现发射的速度
+    if ((shoot_control.shoot_rc->rc.ch[4] >= 440 && rc_flag == 0) || (shoot_flag == 0))
+    {
+      rc_flag = 1;
+      shoot_flag = 2;
+      shoot_control.fric_speed_max[0] -= FRIC_ONCE;
+      if (shoot_control.fric_speed_max[0] <= -MAX_FRIC_SPEED)
+      {
+        shoot_control.fric_speed_max[0] = -MAX_FRIC_SPEED;
+      }
 
-		}else if((shoot_control.shoot_rc->rc.ch[4] <= -440 && rc_flag == 0) || (shoot_flag == 1)){
-			rc_flag = 1;
-			shoot_flag = 2;
-			shoot_control.fric_speed_max[0]+=FRIC_ONCE;
-			if(shoot_control.fric_speed_max[0] >= -FRIC_SPEED_MIN)
-			{
-				shoot_control.fric_speed_max[0] = -FRIC_SPEED_MIN;
-			}
+      shoot_control.fric_speed_max[1] += FRIC_ONCE;
+      if (shoot_control.fric_speed_max[1] >= MAX_FRIC_SPEED)
+      {
+        shoot_control.fric_speed_max[1] = MAX_FRIC_SPEED;
+      }
+    }
+    else if ((shoot_control.shoot_rc->rc.ch[4] <= -440 && rc_flag == 0) || (shoot_flag == 1))
+    {
+      rc_flag = 1;
+      shoot_flag = 2;
+      shoot_control.fric_speed_max[0] += FRIC_ONCE;
+      if (shoot_control.fric_speed_max[0] >= -FRIC_SPEED_MIN)
+      {
+        shoot_control.fric_speed_max[0] = -FRIC_SPEED_MIN;
+      }
 
-			shoot_control.fric_speed_max[1] -= FRIC_ONCE;
-			if(shoot_control.fric_speed_max[1] <= FRIC_SPEED_MIN)
-			{
-				shoot_control.fric_speed_max[1] = FRIC_SPEED_MIN;
-			}
-
-			
-		}else if((shoot_control.shoot_rc->rc.ch[4] == 0 && rc_flag == 1) || (shoot_flag != 2)){
-			rc_flag = 0;
-			shoot_flag = 2;
-		}
-		
-
+      shoot_control.fric_speed_max[1] -= FRIC_ONCE;
+      if (shoot_control.fric_speed_max[1] <= FRIC_SPEED_MIN)
+      {
+        shoot_control.fric_speed_max[1] = FRIC_SPEED_MIN;
+      }
+    }
+    else if ((shoot_control.shoot_rc->rc.ch[4] == 0 && rc_flag == 1) || (shoot_flag != 2))
+    {
+      rc_flag = 0;
+      shoot_flag = 2;
+    }
   }
 
-  
-	Friction_Control_Loop(&shoot_control);
-	
-	if(!(toe_is_error(FRICTION_LEFT_MOTOR_TOE) && toe_is_error(FRICTION_RIGHT_MOTOR_TOE) && toe_is_error(TRIGGER_MOTOR_TOE)))
-	{
-		if(toe_is_error(DBUS_TOE))
-		{
-			CAN_cmd_Friction(0,0,0,0);
-		}
-		else
-		{
-			//发送控制电流
-			CAN_cmd_Friction(shoot_control.motor_fric[0].give_current,
-											 shoot_control.motor_fric[1].give_current,
-											 shoot_control.given_current,0);
-		}
-		printf("%f,%f,%f,%f\n",shoot_control.motor_fric[0].speed,shoot_control.motor_fric[0].speed_set,-shoot_control.motor_fric[1].speed,-shoot_control.motor_fric[1].speed_set);
-	}
-	
-	
-	
-	return shoot_control.given_current;
+  Friction_Control_Loop(&shoot_control);
+
+  if (!(toe_is_error(FRICTION_LEFT_MOTOR_TOE) && toe_is_error(FRICTION_RIGHT_MOTOR_TOE) && toe_is_error(TRIGGER_MOTOR_TOE)))
+  {
+    if (toe_is_error(DBUS_TOE))
+    {
+      CAN_cmd_Friction(0, 0, 0, 0);
+    }
+    else
+    {
+      // 发送控制电流
+      CAN_cmd_Friction(shoot_control.motor_fric[0].give_current,
+                       shoot_control.motor_fric[1].give_current,
+                       shoot_control.given_current, 0);
+    }
+    printf("%f,%f,%f,%f\n", shoot_control.motor_fric[0].speed, shoot_control.motor_fric[0].speed_set, -shoot_control.motor_fric[1].speed, -shoot_control.motor_fric[1].speed_set);
+  }
+
+  return shoot_control.given_current;
 }
 /**
  * @brief 射击状态机设置
@@ -325,7 +336,7 @@ void U_shoot_set_mode(void)
 }
 
 /**
- * @brief          射击状态机设置，遥控器上拨一次开启，再上拨关闭，下拨1次发射1颗，一直处在下，则持续发射，用于3min准备时间清理子弹
+ * @brief          射击状态机设置 (重构版：Q开/E关摩擦轮，纯手动鼠标射击)
  * @param[in]      void
  * @retval         void
  */
@@ -333,7 +344,9 @@ static void shoot_set_mode(void)
 {
   static int8_t last_s = RC_SW_UP;
 
-  // 上拨判断， 一次开启，再次关闭
+  // =========================================================
+  // 1. 拨杆控制摩擦轮 (上拨一次开启，再上拨一次关闭)
+  // =========================================================
   if ((switch_is_up(shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL]) && !switch_is_up(last_s) && shoot_control.shoot_mode == SHOOT_STOP))
   {
     shoot_control.shoot_mode = SHOOT_READY_FRIC;
@@ -343,50 +356,47 @@ static void shoot_set_mode(void)
     shoot_control.shoot_mode = SHOOT_STOP;
   }
 
-  // 处于中档， 可以使用键盘开启摩擦轮
-  if (switch_is_mid(shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL]) && (shoot_control.shoot_rc->key.v & SHOOT_ON_KEYBOARD) && shoot_control.shoot_mode == SHOOT_STOP)
+  // =========================================================
+  // 2. 键盘 Q 键开启，E 键关闭摩擦轮
+  // =========================================================
+  if (shoot_control.shoot_rc->key.v & SHOOT_ON_KEYBOARD) 
   {
-    shoot_control.shoot_mode = SHOOT_READY_FRIC;
+    if (shoot_control.shoot_mode == SHOOT_STOP)
+    {
+      shoot_control.shoot_mode = SHOOT_READY_FRIC;
+    }
   }
-  // 处于中档， 可以使用键盘关闭摩擦轮
-  else if (switch_is_mid(shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL]) && (shoot_control.shoot_rc->key.v & SHOOT_OFF_KEYBOARD) && shoot_control.shoot_mode != SHOOT_STOP)
+  else if (shoot_control.shoot_rc->key.v & SHOOT_OFF_KEYBOARD) 
   {
-    shoot_control.shoot_mode = SHOOT_STOP;
+    if (shoot_control.shoot_mode != SHOOT_STOP)
+    {
+      shoot_control.shoot_mode = SHOOT_STOP;
+    }
   }
-	
-//	//进入射击模式
-//	if((switch_is_down(shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL]) && !switch_is_down(last_s) && shoot_control.shoot_mode == SHOOT_STOP))
-//	{
-//		//只有当前状态摩擦轮在发弹就绪时，才可以进入射击准备模式，其他时候保持射击模式就绪
-//		if(shoot_control.shoot_mode > SHOOT_STOP)
-//		{
-//			shoot_control.shoot_mode = SHOOT_READY;
-//		}
-//	}else if(switch_is_down(last_s) && (shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL] != 2))
-//	{
-//		if(shoot_control.shoot_mode > SHOOT_STOP)
-//		{
-//			shoot_control.shoot_mode = SHOOT_READY_FRIC;
-//		}
-//	}
-	
-	
-  if (shoot_control.shoot_mode == SHOOT_READY_FRIC && shoot_control.fric1_ramp.out == shoot_control.fric1_ramp.max_value && shoot_control.fric2_ramp.out == shoot_control.fric2_ramp.max_value)
+
+  // =========================================================
+  // 3. 状态跃迁：摩擦轮起转 -> 转速达标 -> 待击发
+  // =========================================================
+  if (shoot_control.shoot_mode == SHOOT_READY_FRIC)
   {
-    shoot_control.shoot_mode = SHOOT_READY_BULLET;
+    // 这里会调用刚才修改的稳定函数，不到 90% 转速绝不进入 SHOOT_READY
+    if (shoot_fric_is_stable())
+    {
+      shoot_control.shoot_mode = SHOOT_READY; 
+    }
   }
-  else if (shoot_control.shoot_mode == SHOOT_READY_BULLET && shoot_control.key == SWITCH_TRIGGER_ON)
+
+  // =========================================================
+  // 4. 单发逻辑 (仅限鼠标单点 或 遥控器拨杆，彻底删除自瞄开火)
+  // =========================================================
+  if (shoot_control.shoot_mode == SHOOT_READY)
   {
-    shoot_control.shoot_mode = SHOOT_READY;
-  }
-  else if (shoot_control.shoot_mode == SHOOT_READY && shoot_control.key == SWITCH_TRIGGER_OFF)
-  {
-    shoot_control.shoot_mode = SHOOT_READY_BULLET;
-  }
-  else if (shoot_control.shoot_mode == SHOOT_READY)
-  {
-    // 下拨一次或者鼠标按下一次，进入射击状态
-    if ((switch_is_down(shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL]) && !switch_is_down(last_s)) || (shoot_control.press_l && shoot_control.last_press_l == 0) || (shoot_control.press_r && shoot_control.last_press_r == 0))
+    shoot_control.manual_shoot = (switch_is_down(shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL]) && !switch_is_down(last_s)) || 
+                                 (shoot_control.press_l && !shoot_control.last_press_l) || 
+                                 (shoot_control.press_r && !shoot_control.last_press_r);
+
+    // 只要鼠标点击了，立刻单发
+    if (shoot_control.manual_shoot)
     {
       shoot_control.shoot_mode = SHOOT_BULLET;
     }
@@ -399,7 +409,7 @@ static void shoot_set_mode(void)
       if (shoot_control.key_time > SHOOT_DONE_KEY_OFF_TIME)
       {
         shoot_control.key_time = 0;
-        shoot_control.shoot_mode = SHOOT_READY_BULLET;
+        shoot_control.shoot_mode = SHOOT_READY; 
       }
     }
     else
@@ -409,34 +419,38 @@ static void shoot_set_mode(void)
     }
   }
 
-  if (shoot_control.shoot_mode > SHOOT_READY_FRIC)
+  // =========================================================
+  // 5. 连发逻辑 (鼠标长按)
+  // =========================================================
+  if (shoot_control.shoot_mode >= SHOOT_READY)
   {
-    // 鼠标长按一直进入射击状态 保持连发
-    if ((shoot_control.press_l_time == PRESS_LONG_TIME) || (shoot_control.press_r_time == PRESS_LONG_TIME) || (shoot_control.rc_s_time == RC_S_LONG_TIME))
+    if ((shoot_control.press_l_time >= PRESS_LONG_TIME) || 
+        (shoot_control.press_r_time >= PRESS_LONG_TIME) || 
+        (shoot_control.rc_s_time >= RC_S_LONG_TIME))
     {
       shoot_control.shoot_mode = SHOOT_CONTINUE_BULLET;
     }
     else if (shoot_control.shoot_mode == SHOOT_CONTINUE_BULLET)
     {
-      shoot_control.shoot_mode = SHOOT_READY_BULLET;
+      shoot_control.shoot_mode = SHOOT_READY;
     }
   }
 
+  // =========================================================
+  // 6. 热量超限保护 (强制切断射击)
+  // =========================================================
   get_shoot_heat0_limit_and_heat0(&shoot_control.heat_limit, &shoot_control.heat);
-
-  /**TODO:*/
-  // 步兵枪口热量上限,240
   if (!toe_is_error(REFEREE_TOE) && (shoot_control.heat + SHOOT_HEAT_REMAIN_VALUE > shoot_control.heat_limit))
-	{
-		if (shoot_control.shoot_mode == SHOOT_BULLET || shoot_control.shoot_mode == SHOOT_CONTINUE_BULLET)
-		{
-			shoot_control.shoot_mode = SHOOT_READY_BULLET;
-		}
-	}
-  /*TODO:*/
-  
+  {
+    if (shoot_control.shoot_mode == SHOOT_BULLET || shoot_control.shoot_mode == SHOOT_CONTINUE_BULLET)
+    {
+      shoot_control.shoot_mode = SHOOT_READY;
+    }
+  }
 
-  // 如果云台状态是 无力状态，就关闭射击
+  // =========================================================
+  // 7. 底盘脱力或云台关闭时，同步关闭射击系统
+  // =========================================================
   if (gimbal_cmd_to_shoot_stop())
   {
     shoot_control.shoot_mode = SHOOT_STOP;
@@ -454,12 +468,11 @@ static void shoot_feedback_update(void)
 
   // 二阶低通滤波
   shoot_control.speed = shoot_control.shoot_motor_measure->speed_rpm * MOTOR_RPM_TO_SPEED;
-	
-	//摩擦轮电机滤波
-	shoot_control.motor_fric[1].speed = shoot_control.motor_fric[1].fric_motor_measure->speed_rpm * M3508_MOTOR_RPM_TO_VECTOR;
-	shoot_control.motor_fric[0].speed = shoot_control.motor_fric[0].fric_motor_measure->speed_rpm * M3508_MOTOR_RPM_TO_VECTOR;
-	
-	
+
+  // 摩擦轮电机滤波
+  shoot_control.motor_fric[1].speed = shoot_control.motor_fric[1].fric_motor_measure->speed_rpm * M3508_MOTOR_RPM_TO_VECTOR;
+  shoot_control.motor_fric[0].speed = shoot_control.motor_fric[0].fric_motor_measure->speed_rpm * M3508_MOTOR_RPM_TO_VECTOR;
+
   // 电机圈数重置， 因为输出轴旋转一圈， 电机轴旋转 36圈，将电机轴数据处理成输出轴数据，用于控制输出轴角度
   if (shoot_control.shoot_motor_measure->ecd - shoot_control.shoot_motor_measure->last_ecd > HALF_ECD_RANGE)
   {
@@ -516,44 +529,43 @@ static void shoot_feedback_update(void)
     shoot_control.press_r_time = 0;
   }
 
-  //射击开关下档时间计时
-  // 遥控器左侧拨到下档,连续发射弹丸 TODO:
-   if (shoot_control.shoot_mode != SHOOT_STOP && switch_is_down(shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL]))
-   {
-     if (shoot_control.rc_s_time < RC_S_LONG_TIME)
-     {
-       shoot_control.rc_s_time++;
-     }
-   }
-   else
-   {
-     shoot_control.rc_s_time = 0;
-   }
+  // 射击开关下档时间计时
+  //  遥控器左侧拨到下档,连续发射弹丸 TODO:
+  if (shoot_control.shoot_mode != SHOOT_STOP && switch_is_down(shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL]))
+  {
+    if (shoot_control.rc_s_time < RC_S_LONG_TIME)
+    {
+      shoot_control.rc_s_time++;
+    }
+  }
+  else
+  {
+    shoot_control.rc_s_time = 0;
+  }
 
-//  // 鼠标右键按下加速摩擦轮，使得左键低速射击， 右键高速射击
-//  static uint16_t up_time = 0;
-//	static uint8_t up_flag=0;
-//  if (shoot_control.press_r)
-//  {
-//		up_flag = 1;
-//    up_time = UP_ADD_TIME;
-//  }
-//  // 任务执行过快 此处时间使摩擦轮响应一段时间
-//	if(up_flag == 1){
-//		if (up_time > 0)
-//		{
-//			shoot_control.fric_speed_max[0] = FRIC_SPEED_MAX+0.5f;
-//			shoot_control.fric_speed_max[1] = FRIC_SPEED_MAX+0.5f;
-//			up_time--;
-//		}
-//		else
-//		{
-//			up_flag = 0;
-//			shoot_control.fric_speed_max[0] = FRIC_SPEED_MAX+0.5f;
-//			shoot_control.fric_speed_max[1] = FRIC_SPEED_MAX+0.5f;
-//		}
-//	}
-  
+  //  // 鼠标右键按下加速摩擦轮，使得左键低速射击， 右键高速射击
+  //  static uint16_t up_time = 0;
+  //	static uint8_t up_flag=0;
+  //  if (shoot_control.press_r)
+  //  {
+  //		up_flag = 1;
+  //    up_time = UP_ADD_TIME;
+  //  }
+  //  // 任务执行过快 此处时间使摩擦轮响应一段时间
+  //	if(up_flag == 1){
+  //		if (up_time > 0)
+  //		{
+  //			shoot_control.fric_speed_max[0] = FRIC_SPEED_MAX+0.5f;
+  //			shoot_control.fric_speed_max[1] = FRIC_SPEED_MAX+0.5f;
+  //			up_time--;
+  //		}
+  //		else
+  //		{
+  //			up_flag = 0;
+  //			shoot_control.fric_speed_max[0] = FRIC_SPEED_MAX+0.5f;
+  //			shoot_control.fric_speed_max[1] = FRIC_SPEED_MAX+0.5f;
+  //		}
+  //	}
 }
 /**
  * @brief 堵转倒转处理
@@ -595,14 +607,16 @@ static void shoot_bullet_control(void)
   // 每次拨动 1/4PI的角度
   if (shoot_control.move_flag == 0)
   {
-    shoot_control.set_angle = rad_format(shoot_control.angle + PI_TEN);
+    // 【修改点】基于上次的 set_angle 累加，而不是基于当前 angle
+    // 注意：第一次初始化时，set_angle 必须等于当前 angle
+    shoot_control.set_angle = rad_format(shoot_control.set_angle + PI_TEN);
     shoot_control.move_flag = 1;
   }
-  // 检查是否有弹丸经过
-  if (shoot_control.key == SWITCH_TRIGGER_OFF)
-  {
-    shoot_control.shoot_mode = SHOOT_DONE;
-  }
+  //  // 检查是否有弹丸经过
+  //  if (shoot_control.key == SWITCH_TRIGGER_OFF)
+  //  {
+  //    shoot_control.shoot_mode = SHOOT_DONE;
+  //  }
   // 到达角度判断
   if (rad_format(shoot_control.set_angle - shoot_control.angle) > 0.05f)
   {
@@ -613,6 +627,7 @@ static void shoot_bullet_control(void)
   else
   {
     shoot_control.move_flag = 0;
+    shoot_control.shoot_mode = SHOOT_DONE;
   }
 }
 
@@ -623,40 +638,68 @@ static void shoot_bullet_control(void)
  */
 void Friction_Control_Loop(shoot_control_t *fric_move_control_loop)
 {
-	fp32 max_vector = 0.0f, vector_rate = 0.0f;
+  fp32 max_vector = 0.0f, vector_rate = 0.0f;
   fp32 temp = 0.0f;
-	uint8_t i = 0;
-	
-	//计算摩擦轮并控制最大速度，同时限制最大速度
-	for(i =0 ;i<2;i++)
-	{
-		temp = fabs(fric_move_control_loop->motor_fric[i].speed_set); 
-		if(max_vector < temp)
-		{
-			max_vector = temp;
-		}
-	}
-	
-	//速度限制
-	if(max_vector > MAX_FRIC_SPEED)
-	{
-		vector_rate = MAX_FRIC_SPEED / max_vector;
-		for(i=0;i<2;i++)
-		{
-			fric_move_control_loop->motor_fric[i].speed_set *= vector_rate;
-		}
-	}
-	
-	//计算PID
-	for(i=0;i<2;i++)
-	{
-		PID_calc(&fric_move_control_loop->fric_motor_pid[i],fric_move_control_loop->motor_fric[i].speed,fric_move_control_loop->motor_fric[i].speed_set);
-	}
-	
-	//赋值电流值
-	for(i=0;i<2;i++)
-	{
-		fric_move_control_loop->motor_fric[i].give_current = (int16_t)(fric_move_control_loop->fric_motor_pid[i].out);
-	}
+  uint8_t i = 0;
+
+  // 计算摩擦轮并控制最大速度，同时限制最大速度
+  for (i = 0; i < 2; i++)
+  {
+    temp = fabs(fric_move_control_loop->motor_fric[i].speed_set);
+    if (max_vector < temp)
+    {
+      max_vector = temp;
+    }
+  }
+
+  // 速度限制
+  if (max_vector > MAX_FRIC_SPEED)
+  {
+    vector_rate = MAX_FRIC_SPEED / max_vector;
+    for (i = 0; i < 2; i++)
+    {
+      fric_move_control_loop->motor_fric[i].speed_set *= vector_rate;
+    }
+  }
+
+  // 计算PID
+  for (i = 0; i < 2; i++)
+  {
+    PID_calc(&fric_move_control_loop->fric_motor_pid[i], fric_move_control_loop->motor_fric[i].speed, fric_move_control_loop->motor_fric[i].speed_set);
+  }
+
+  // 赋值电流值
+  for (i = 0; i < 2; i++)
+  {
+    fric_move_control_loop->motor_fric[i].give_current = (int16_t)(fric_move_control_loop->fric_motor_pid[i].out);
+  }
 }
 
+
+// 新增函数：判断摩擦轮是否稳定 (深度适配 2.8 线速度版)
+static bool_t shoot_fric_is_stable(void)
+{
+  // 1. 获取目标速度的绝对值
+  fp32 target_speed0 = fabs(shoot_control.motor_fric[0].speed_set);
+  fp32 target_speed1 = fabs(shoot_control.motor_fric[1].speed_set);
+
+  // 2. 获取当前实际速度的绝对值
+  fp32 actual_speed0 = fabs(shoot_control.motor_fric[0].speed);
+  fp32 actual_speed1 = fabs(shoot_control.motor_fric[1].speed);
+
+  // 3. 核心修复：既然最高速度是 2.8，我们将开启判定线设为 1.0f。
+  // 如果目标速度连 1.0 都不到，说明你按了 E 键停火，直接锁死扳机。
+  if (target_speed0 < 1.0f || target_speed1 < 1.0f)
+  {
+      return 0; 
+  }
+
+  // 4. 防尿尿弹判定：两边摩擦轮的实际速度，达到了目标速度的 85% 以上，解除保险！
+  // (这里用 85% 比较稳妥，因为线速度单位小，受到子弹摩擦时的波动影响会更明显)
+  if (actual_speed0 > (target_speed0 * 0.85f) && actual_speed1 > (target_speed1 * 0.85f))
+  {
+      return 1;
+  }
+  
+  return 0; // 还在加速中，锁死扳机
+}

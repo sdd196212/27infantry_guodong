@@ -1,7 +1,7 @@
 u_rm_cm\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F/port.c
 u_rm_cm\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
-u_rm_cm\port.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stddef.h
-u_rm_cm\port.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\port.o: D:\keil\ARM\ARMCC\Bin\..\include\stddef.h
+u_rm_cm\port.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
 u_rm_cm\port.o: ../Inc/FreeRTOSConfig.h
 u_rm_cm\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
 u_rm_cm\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h

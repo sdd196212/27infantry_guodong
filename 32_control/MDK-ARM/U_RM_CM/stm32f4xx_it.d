@@ -7,7 +7,7 @@ u_rm_cm\stm32f4xx_it.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_def.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f4xx.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f407xx.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/CMSIS/Include/core_cm4.h
-u_rm_cm\stm32f4xx_it.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\stm32f4xx_it.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/CMSIS/Include/cmsis_version.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/CMSIS/Include/cmsis_compiler.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/CMSIS/Include/cmsis_armcc.h
@@ -15,7 +15,7 @@ u_rm_cm\stm32f4xx_it.o: ../Drivers/CMSIS/Include/mpu_armv7.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/system_stm32f4xx.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy/stm32_hal_legacy.h
-u_rm_cm\stm32f4xx_it.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stddef.h
+u_rm_cm\stm32f4xx_it.o: D:\keil\ARM\ARMCC\Bin\..\include\stddef.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc_ex.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio_ex.h
@@ -56,10 +56,10 @@ u_rm_cm\stm32f4xx_it.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/mpu_w
 u_rm_cm\stm32f4xx_it.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/task.h
 u_rm_cm\stm32f4xx_it.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/list.h
 u_rm_cm\stm32f4xx_it.o: ../USER/user_c.h
-u_rm_cm\stm32f4xx_it.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdio.h
-u_rm_cm\stm32f4xx_it.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdarg.h
-u_rm_cm\stm32f4xx_it.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\string.h
-u_rm_cm\stm32f4xx_it.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\math.h
+u_rm_cm\stm32f4xx_it.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
+u_rm_cm\stm32f4xx_it.o: D:\keil\ARM\ARMCC\Bin\..\include\stdarg.h
+u_rm_cm\stm32f4xx_it.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
+u_rm_cm\stm32f4xx_it.o: D:\keil\ARM\ARMCC\Bin\..\include\math.h
 u_rm_cm\stm32f4xx_it.o: ../USER/algorithm/arm_math.h
 u_rm_cm\stm32f4xx_it.o: ../Drivers/CMSIS/Include/core_cm4.h
 u_rm_cm\stm32f4xx_it.o: ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS/cmsis_os.h
@@ -105,6 +105,8 @@ u_rm_cm\stm32f4xx_it.o: ../USER/task/servo_task.h
 u_rm_cm\stm32f4xx_it.o: ../USER/task/shoot.h
 u_rm_cm\stm32f4xx_it.o: ../USER/task/referee_task.h
 u_rm_cm\stm32f4xx_it.o: ../USER/task/user_draw.h
+u_rm_cm\stm32f4xx_it.o: ../USER/task/referee.h
+u_rm_cm\stm32f4xx_it.o: ../USER/task/protocol.h
 u_rm_cm\stm32f4xx_it.o: ../USER/APP/BMI088_driver.h
 u_rm_cm\stm32f4xx_it.o: ../USER/APP/BMI088_Middleware.h
 u_rm_cm\stm32f4xx_it.o: ../USER/APP/ist8310_driver.h
@@ -112,7 +114,7 @@ u_rm_cm\stm32f4xx_it.o: ../USER/APP/ist8310_driver_middleware.h
 u_rm_cm\stm32f4xx_it.o: ../USER/algorithm/AHRS_MiddleWare.h
 u_rm_cm\stm32f4xx_it.o: ../USER/algorithm/crc8_crc16.h
 u_rm_cm\stm32f4xx_it.o: ../USER/algorithm/fifo.h
-u_rm_cm\stm32f4xx_it.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdlib.h
+u_rm_cm\stm32f4xx_it.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
 u_rm_cm\stm32f4xx_it.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\stm32f4xx_it.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\stm32f4xx_it.o: ../USER/algorithm/AHRS.h

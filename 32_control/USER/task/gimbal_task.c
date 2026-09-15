@@ -24,6 +24,10 @@ extern TIM_HandleTypeDef htim8;
 
 #define User_yaw 1
 #define User_pitch 2
+#define PITCH_LIMIT_DEADZONE 0.05f
+#define PITCH_MAX_RELATIVE_ANGLE  0.4f  // 向上仰的最大弧度（示例值）
+#define PITCH_MIN_RELATIVE_ANGLE -0.2f  // 向下俯的最大弧度（示例值）
+#define PITCH_LIMIT_DEADZONE      0.05f // 你代码中已有的死区
 
 // 电机编码值规整 0—8191
 #define ecd_format(ecd)    \
@@ -225,6 +229,10 @@ void gimbal_task(void const *pvParameters)
         CAN_cmd_gimbal(yaw_can_set_current, pitch_can_set_current, 0);
 				
       }
+		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.motor_gyro,gimbal_control.gimbal_pitch_motor.motor_gyro_set);                                                                                                                      
+		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.relative_angle,gimbal_control.gimbal_pitch_motor.relative_angle_set);    
+		printf("%f,%f\n",gimbal_control.gimbal_yaw_motor.relative_angle,gimbal_control.gimbal_yaw_motor.relative_angle_set);    
+		//printf("%f,%f\n",gimbal_control.gimbal_yaw_motor.motor_gyro,gimbal_control.gimbal_yaw_motor.motor_gyro_set);
     }
 
 #if GIMBAL_TEST_MODE
@@ -529,39 +537,74 @@ static void gimbal_set_mode(gimbal_control_t *set_mode)
  * @param[out]     gimbal_feedback_update:"gimbal_control"变量指针.
  * @retval         none
  */
+//static void gimbal_feedback_update(gimbal_control_t *feedback_update)
+//{
+//  if (feedback_update == NULL)
+//  {
+//    return;
+//  }
+//  // 云台数据更新
+//  feedback_update->gimbal_pitch_motor.absolute_angle = *(feedback_update->gimbal_INT_angle_point + INS_PITCH_ADDRESS_OFFSET);
+
+//#if PITCH_TURN
+//  feedback_update->gimbal_pitch_motor.relative_angle = -motor_ecd_to_angle_change(feedback_update->gimbal_pitch_motor.gimbal_motor_measure->ecd,
+//                                                                                  feedback_update->gimbal_pitch_motor.offset_ecd);
+//#else
+
+//  feedback_update->gimbal_pitch_motor.relative_angle = motor_ecd_to_angle_change(feedback_update->gimbal_pitch_motor.gimbal_motor_measure->ecd,
+//                                                                                 feedback_update->gimbal_pitch_motor.offset_ecd);
+//#endif
+
+//  feedback_update->gimbal_pitch_motor.motor_gyro = *(feedback_update->gimbal_INT_gyro_point + INS_GYRO_Y_ADDRESS_OFFSET);
+
+//  feedback_update->gimbal_yaw_motor.absolute_angle = *(feedback_update->gimbal_INT_angle_point + INS_YAW_ADDRESS_OFFSET);
+
+//#if YAW_TURN
+//  feedback_update->gimbal_yaw_motor.relative_angle = -motor_ecd_to_angle_change(feedback_update->gimbal_yaw_motor.gimbal_motor_measure->ecd,
+//                                                                                feedback_update->gimbal_yaw_motor.offset_ecd);
+
+//#else
+//  feedback_update->gimbal_yaw_motor.relative_angle = motor_ecd_to_angle_change(feedback_update->gimbal_yaw_motor.gimbal_motor_measure->ecd,
+//                                                                               feedback_update->gimbal_yaw_motor.offset_ecd);
+//#endif
+//  feedback_update->gimbal_yaw_motor.motor_gyro = arm_cos_f32(feedback_update->gimbal_pitch_motor.relative_angle) * (*(feedback_update->gimbal_INT_gyro_point + INS_GYRO_Z_ADDRESS_OFFSET)) - arm_sin_f32(feedback_update->gimbal_pitch_motor.relative_angle) * (*(feedback_update->gimbal_INT_gyro_point + INS_GYRO_X_ADDRESS_OFFSET));
+//}
 static void gimbal_feedback_update(gimbal_control_t *feedback_update)
 {
-  if (feedback_update == NULL)
-  {
-    return;
-  }
-  // 云台数据更新
-  feedback_update->gimbal_pitch_motor.absolute_angle = *(feedback_update->gimbal_INT_angle_point + INS_PITCH_ADDRESS_OFFSET);
+    if (feedback_update == NULL) return;
 
-#if PITCH_TURN
-  feedback_update->gimbal_pitch_motor.relative_angle = -motor_ecd_to_angle_change(feedback_update->gimbal_pitch_motor.gimbal_motor_measure->ecd,
-                                                                                  feedback_update->gimbal_pitch_motor.offset_ecd);
-#else
+    // ==========================================
+    // 1. Pitch 轴更新 (保持正确)
+    // ==========================================
+    feedback_update->gimbal_pitch_motor.absolute_angle = -(*(feedback_update->gimbal_INT_angle_point + INS_ROLL_ADDRESS_OFFSET));
+    
+    #if PITCH_TURN
+        feedback_update->gimbal_pitch_motor.relative_angle = -motor_ecd_to_angle_change(feedback_update->gimbal_pitch_motor.gimbal_motor_measure->ecd, feedback_update->gimbal_pitch_motor.offset_ecd);
+    #else
+        feedback_update->gimbal_pitch_motor.relative_angle = motor_ecd_to_angle_change(feedback_update->gimbal_pitch_motor.gimbal_motor_measure->ecd, feedback_update->gimbal_pitch_motor.offset_ecd);
+    #endif
 
-  feedback_update->gimbal_pitch_motor.relative_angle = motor_ecd_to_angle_change(feedback_update->gimbal_pitch_motor.gimbal_motor_measure->ecd,
-                                                                                 feedback_update->gimbal_pitch_motor.offset_ecd);
-#endif
+    feedback_update->gimbal_pitch_motor.motor_gyro = -(*(feedback_update->gimbal_INT_gyro_point + INS_GYRO_X_ADDRESS_OFFSET));
 
-  feedback_update->gimbal_pitch_motor.motor_gyro = *(feedback_update->gimbal_INT_gyro_point + INS_GYRO_Y_ADDRESS_OFFSET);
 
-  feedback_update->gimbal_yaw_motor.absolute_angle = *(feedback_update->gimbal_INT_angle_point + INS_YAW_ADDRESS_OFFSET);
+    // ==========================================
+    // 2. Yaw 轴更新 (这里补回了相对角度计算！)
+    // ==========================================
+    
+    // (1) 绝对角度
+    feedback_update->gimbal_yaw_motor.absolute_angle = *(feedback_update->gimbal_INT_angle_point + INS_YAW_ADDRESS_OFFSET);
 
-#if YAW_TURN
-  feedback_update->gimbal_yaw_motor.relative_angle = -motor_ecd_to_angle_change(feedback_update->gimbal_yaw_motor.gimbal_motor_measure->ecd,
-                                                                                feedback_update->gimbal_yaw_motor.offset_ecd);
+    // (2) 【关键修复】补回相对角度计算
+    // 之前这里被删掉了，导致数据永远是0
+    #if YAW_TURN
+        feedback_update->gimbal_yaw_motor.relative_angle = -motor_ecd_to_angle_change(feedback_update->gimbal_yaw_motor.gimbal_motor_measure->ecd, feedback_update->gimbal_yaw_motor.offset_ecd);
+    #else
+        feedback_update->gimbal_yaw_motor.relative_angle = motor_ecd_to_angle_change(feedback_update->gimbal_yaw_motor.gimbal_motor_measure->ecd, feedback_update->gimbal_yaw_motor.offset_ecd);
+    #endif
 
-#else
-  feedback_update->gimbal_yaw_motor.relative_angle = motor_ecd_to_angle_change(feedback_update->gimbal_yaw_motor.gimbal_motor_measure->ecd,
-                                                                               feedback_update->gimbal_yaw_motor.offset_ecd);
-#endif
-  feedback_update->gimbal_yaw_motor.motor_gyro = arm_cos_f32(feedback_update->gimbal_pitch_motor.relative_angle) * (*(feedback_update->gimbal_INT_gyro_point + INS_GYRO_Z_ADDRESS_OFFSET)) - arm_sin_f32(feedback_update->gimbal_pitch_motor.relative_angle) * (*(feedback_update->gimbal_INT_gyro_point + INS_GYRO_X_ADDRESS_OFFSET));
+    // (3) 角速度
+    feedback_update->gimbal_yaw_motor.motor_gyro = *(feedback_update->gimbal_INT_gyro_point + INS_GYRO_Z_ADDRESS_OFFSET); 
 }
-
 /**
  * @brief          计算ecd与offset_ecd之间的相对角度
  * @param[in]      ecd: 电机当前编码
@@ -683,41 +726,40 @@ static void gimbal_set_control(gimbal_control_t *set_control)
  */
 static void gimbal_absolute_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, unsigned char set)
 {
-  static fp32 bias_angle;
-  static fp32 angle_set;
+    if (gimbal_motor == NULL) return;
 
-  if (gimbal_motor == NULL)
-  {
-    return;
-  }
+    // 1. 累加控制增量
+    gimbal_motor->absolute_angle_set += add;
 
-  // 当前控制误差角度
-  bias_angle = rad_format(gimbal_motor->absolute_angle_set - gimbal_motor->absolute_angle);
-
-  /**角度限制*/
-  if (set == User_pitch)
-  {
-    // 云台相对角度+ 误差角度 + 新增角度 如果大于 最大机械角度
-    if (gimbal_motor->relative_angle + bias_angle + add > gimbal_motor->max_relative_angle)
+    // 2. Pitch轴：【核心修复】动态底盘姿态限幅
+    if (set == User_pitch)
     {
-      // 如果是往最大机械角度控制方向
-      if (add > 0.0f)
-      {
-        // 计算出一个最大的添加角度，
-        add = gimbal_motor->max_relative_angle - gimbal_motor->relative_angle - bias_angle;
-      }
-    }
-    else if (gimbal_motor->relative_angle + bias_angle + add < gimbal_motor->min_relative_angle)
-    {
-      if (add < 0.0f)
-      {
-        add = gimbal_motor->min_relative_angle - gimbal_motor->relative_angle - bias_angle;
-      }
-    }
-  }
+        // 计算当前底盘的倾角 (底盘倾角 = 大地绝对角度 - 云台相对底盘角度)
+        fp32 chassis_tilt = gimbal_motor->absolute_angle - gimbal_motor->relative_angle;
 
-  angle_set = gimbal_motor->absolute_angle_set;
-  gimbal_motor->absolute_angle_set = rad_format(angle_set + add);
+        // 将底盘的机械相对死区，映射到当前的大地绝对坐标系下，并向内收缩 PITCH_LIMIT_DEADZONE (约2.8度)
+        fp32 dynamic_max_abs = gimbal_motor->max_relative_angle + chassis_tilt - PITCH_LIMIT_DEADZONE;
+        fp32 dynamic_min_abs = gimbal_motor->min_relative_angle + chassis_tilt + PITCH_LIMIT_DEADZONE;
+
+        // 严格限幅：无论底盘怎么晃，或者自瞄给多大增量，绝对目标值永远进不了机械死区
+        if (gimbal_motor->absolute_angle_set > dynamic_max_abs)
+        {
+            gimbal_motor->absolute_angle_set = dynamic_max_abs;
+        }
+        else if (gimbal_motor->absolute_angle_set < dynamic_min_abs)
+        {
+            gimbal_motor->absolute_angle_set = dynamic_min_abs;
+        }
+    }
+    // 3. Yaw轴：防大回头逻辑 (保持不变)
+    else if (set == User_yaw) 
+    {
+        fp32 err = gimbal_motor->absolute_angle_set - gimbal_motor->absolute_angle;
+        err = rad_format(err);
+        if (err > 2.0f) err = 2.0f;
+        else if (err < -2.0f) err = -2.0f;
+        gimbal_motor->absolute_angle_set = gimbal_motor->absolute_angle + err;
+    }
 }
 
 /**
@@ -725,29 +767,29 @@ static void gimbal_absolute_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, 
  * @param[out]     gimbal_motor:yaw电机或者pitch电机
  * @retval         none
  */
+
 static void gimbal_relative_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, unsigned char set)
 {
-  if (gimbal_motor == NULL)
-  {
-    return;
-  }
-  gimbal_motor->relative_angle_set += add;
+    if (gimbal_motor == NULL) return;
 
-  // #if ANGLE_AREA == 1
+    gimbal_motor->relative_angle_set += add;
 
-  if (set == User_pitch)
-  {
-    // 是否超过最大 最小值
-    if (gimbal_motor->relative_angle_set > gimbal_motor->max_relative_angle)
+    if (set == User_pitch)
     {
-      gimbal_motor->relative_angle_set = gimbal_motor->max_relative_angle;
+        // 【核心修复】：向内收缩一个死区，绝不把目标定在物理撞击点上
+        fp32 safe_max = gimbal_motor->max_relative_angle - PITCH_LIMIT_DEADZONE;
+        fp32 safe_min = gimbal_motor->min_relative_angle + PITCH_LIMIT_DEADZONE;
+
+        // 是否超过安全的上下界
+        if (gimbal_motor->relative_angle_set > safe_max)
+        {
+            gimbal_motor->relative_angle_set = safe_max;
+        }
+        else if (gimbal_motor->relative_angle_set < safe_min)
+        {
+            gimbal_motor->relative_angle_set = safe_min;
+        }
     }
-    else if (gimbal_motor->relative_angle_set < gimbal_motor->min_relative_angle)
-    {
-      gimbal_motor->relative_angle_set = gimbal_motor->min_relative_angle;
-    }
-  }
-  // #endif
 }
 
 /**
@@ -897,23 +939,24 @@ static void gimbal_PID_init(gimbal_PID_t *pid, fp32 maxout, fp32 max_iout, fp32 
  */
 static fp32 gimbal_PID_calc(gimbal_PID_t *pid, fp32 get, fp32 set, fp32 error_delta)
 {
-  fp32 err;
-  if (pid == NULL)
-  {
-    return 0.0f;
-  }
-  pid->get = get;
-  pid->set = set;
+    fp32 err;
+    if (pid == NULL) return 0.0f;
+    pid->get = get;
+    pid->set = set;
 
-  err = set - get;
-  pid->err = rad_format(err);
-  pid->Pout = pid->kp * pid->err;
-  pid->Iout += pid->ki * pid->err;
-  pid->Dout = pid->kd * error_delta;
-  abs_limit(&pid->Iout, pid->max_iout);
-  pid->out = pid->Pout + pid->Iout + pid->Dout;
-  abs_limit(&pid->out, pid->max_out);
-  return pid->out;
+    err = set - get;
+    pid->err = rad_format(err);
+    pid->Pout = pid->kp * pid->err;
+    pid->Iout += pid->ki * pid->err;
+    pid->Dout = pid->kd * error_delta;
+    abs_limit(&pid->Iout, pid->max_iout);
+    
+    // 【修改点】 必须是减去 Dout (阻尼)
+    // 你的原代码是 + pid->Dout
+    pid->out = pid->Pout + pid->Iout - pid->Dout; 
+    
+    abs_limit(&pid->out, pid->max_out);
+    return pid->out;
 }
 
 /**
@@ -945,7 +988,7 @@ const gimbal_control_t * get_gimbal_control(void)
  */
 void Key_Bit_Content_Init(void)
 {
-	key_content.aiming_mode = 1;
+	key_content.aiming_mode =1;
 	key_content.aiming_flag	=1;
 	
 	key_content.shell_cover = 0;

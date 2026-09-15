@@ -116,7 +116,7 @@ void slove_data_error(void)
   RC_restart(SBUS_RX_BUF_NUM);
 }
 
-// 串口中断
+// 串口 中断
 void USART3_IRQHandler(void)
 {
   if (huart3.Instance->SR & UART_FLAG_RXNE) // 接收到数据

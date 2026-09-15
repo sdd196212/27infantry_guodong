@@ -12,6 +12,7 @@
 #define USER_DRAW_H
 
 #include "user_c.h"
+#include "referee.h"
 
 #define FH_SOF 0xA5
 #define FH_COM_ID 0x0301

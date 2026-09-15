@@ -3,22 +3,29 @@ Thumbs.db
 Thumbs.db:encryptable
 ehthumbs.db
 ehthumbs_vista.db
-
-# Dump file
 *.stackdump
-
-# Folder config file
 [Dd]esktop.ini
-
-# Recycle Bin used on file shares
 $RECYCLE.BIN/
-
-# Windows Installer files
 *.cab
 *.msi
 *.msix
 *.msm
 *.msp
-
-# Windows shortcuts
 *.lnk
+
+# IDE and editor state
+.idea/
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+32_control/MDK-ARM/.vscode/*.log
+32_control/MDK-ARM/.vscode/*.lock
+
+# Keil build outputs and per-user workspace files
+32_control/MDK-ARM/U_RM_CM/
+32_control/MDK-ARM/*.uvguix.*
+32_control/MDK-ARM/*.uvoptx
+32_control/MDK-ARM/*.bak
+32_control/MDK-ARM/*.lst

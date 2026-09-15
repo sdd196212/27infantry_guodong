@@ -1,9 +1,9 @@
 u_rm_cm\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/queue.c
-u_rm_cm\queue.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdlib.h
-u_rm_cm\queue.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\string.h
+u_rm_cm\queue.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
+u_rm_cm\queue.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
 u_rm_cm\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
-u_rm_cm\queue.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stddef.h
-u_rm_cm\queue.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\queue.o: D:\keil\ARM\ARMCC\Bin\..\include\stddef.h
+u_rm_cm\queue.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
 u_rm_cm\queue.o: ../Inc/FreeRTOSConfig.h
 u_rm_cm\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
 u_rm_cm\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h

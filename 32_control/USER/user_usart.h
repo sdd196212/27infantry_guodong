@@ -3,6 +3,7 @@
 #include "user_c.h"
 
 extern void usart6_init(uint8_t *rx1_buf, uint8_t *rx2_buf, uint16_t dma_buf_num);
+extern void usart1_init(uint8_t *rx1_buf, uint8_t *rx2_buf, uint16_t dma_buf_num);
 
 #define BUFFER_SIZE  100  
 extern  volatile uint8_t rx_len ;  //接收一帧数据的长度

@@ -140,6 +140,11 @@ void chassis_behaviour_mode_set(chassis_move_t *chassis_move_mode)
 
     chassis_behaviour_mode = CHASSIS_INFANTRY_FOLLOW_GIMBAL_YAW;
   }
+  else if (spin_flag != 0) 
+    {
+        chassis_behaviour_mode = CHASSIS_SPIN;
+        chassis_move_mode->chassis_mode = CHASSIS_SPIN_chassis_mode_e; // 确保头文件枚举里有这个
+    }
   // 底盘不动
   else if (switch_is_down(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]) && spin_flag == 0)
   {
@@ -148,10 +153,40 @@ void chassis_behaviour_mode_set(chassis_move_t *chassis_move_mode)
 
   /**************************************************************************************************************/
   // 当拨到最上时 底盘原地旋转
-   else if (switch_is_up(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]) || spin_flag != 0)
-   {
-     chassis_behaviour_mode = CHASSIS_SPIN;
-   }
+//   else if (switch_is_up(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]) || spin_flag != 0)
+//   {
+////     chassis_behaviour_mode = CHASSIS_SPIN;
+//	    chassis_behaviour_mode =  CHASSIS_NO_FOLLOW_YAW;
+//   }
+  /**************************************************************************************************************/
+  // 1. 当拨到最上时，默认进入不跟随模式 (你原来的模式)
+  else if (switch_is_up(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]))
+  {
+      chassis_behaviour_mode = CHASSIS_NO_FOLLOW_YAW;
+  }
+
+  // 2. 键盘快捷键控制小陀螺 (按一下开启，再按一下关闭)
+  static uint8_t last_spin_key = 0; // 记录上一次按键状态
+  // 这里的 SWING_KEY 是你定义的按键宏 (比如 CTRL 键)，你可以换成需要的键位宏
+  uint8_t current_spin_key = chassis_move_mode->chassis_RC->key.v & SWING_KEY; 
+
+  // 检测按键的“按下瞬间” (当前为1，上次为0)
+  if (current_spin_key && !last_spin_key)
+  {
+      if (spin_flag == 0) {
+          spin_flag = 1; // 开启小陀螺，1表示右转 (对应你底下的 chassis_spin_control)
+      } else {
+          spin_flag = 0; // 关闭小陀螺
+      }
+  }
+  last_spin_key = current_spin_key; // 更新按键状态
+
+  // 3. 如果小陀螺标志位被激活，强制覆盖当前的底盘模式
+  if (spin_flag != 0)
+  {
+      chassis_behaviour_mode = CHASSIS_SPIN;
+  }
+  /**************************************************************************************************************/
   /**************************************************************************************************************/
 
   /**************************************************************************************************************/
@@ -197,6 +232,7 @@ void chassis_behaviour_mode_set(chassis_move_t *chassis_move_mode)
   else if (chassis_behaviour_mode == CHASSIS_SPIN)
   {
     chassis_move_mode->chassis_mode = CHASSIS_SPIN_chassis_mode_e;
+
   }
   /**************************************************************************************************************/
 }
@@ -246,7 +282,7 @@ void chassis_behaviour_control_set(fp32 *vx_set, fp32 *vy_set, fp32 *angle_set, 
   {
     chassis_spin_control(vx_set, vy_set, angle_set, chassis_move_rc_to_vector);
   }
-  /**************************************************************************************************************/
+
 }
 /**************************************************************************************************************/
 /**
@@ -358,6 +394,11 @@ static void chassis_infantry_follow_gimbal_yaw_control(fp32 *vx_set, fp32 *vy_se
   {
     spin_size = 0;
   }
+   if (chassis_move_rc_to_vector->chassis_RC->key.v & CHASSIS_FRONT_KEY || chassis_move_rc_to_vector->chassis_RC->key.v & CHASSIS_BACK_KEY ||
+      chassis_move_rc_to_vector->chassis_RC->key.v & CHASSIS_LEFT_KEY || chassis_move_rc_to_vector->chassis_RC->key.v & CHASSIS_RIGHT_KEY)
+  {
+    spin_size = 0;
+  }
   // if (spin_flag)
   // {
   //   // // 任务运行2000次
@@ -369,8 +410,8 @@ static void chassis_infantry_follow_gimbal_yaw_control(fp32 *vx_set, fp32 *vy_se
   //   // }
   //   spin_size = 6.0f;
   // }
-  add_time++;
-  *angle_set = (chassis_move_rc_to_vector->chassis_yaw_motor->relative_angle)*5;
+	add_time++;
+	*angle_set = (chassis_move_rc_to_vector->chassis_yaw_motor->relative_angle)*5; 
   /**************************************************************************************************/
   // // 摇摆角度是利用sin函数生成，swing_time 是sin函数的输入值
   // static fp32 swing_time = 0.0f;

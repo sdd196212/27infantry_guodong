@@ -1,7 +1,7 @@
 u_rm_cm\croutine.o: ../Middlewares/Third_Party/FreeRTOS/Source/croutine.c
 u_rm_cm\croutine.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
-u_rm_cm\croutine.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stddef.h
-u_rm_cm\croutine.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\croutine.o: D:\keil\ARM\ARMCC\Bin\..\include\stddef.h
+u_rm_cm\croutine.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
 u_rm_cm\croutine.o: ../Inc/FreeRTOSConfig.h
 u_rm_cm\croutine.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
 u_rm_cm\croutine.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h
