@@ -111,7 +111,7 @@ void detect_task(void const *pvParameters)
                 error_list[i].is_lost = 0;
                 // 判断是否存在数据错误
                 // judge if exist data error
-                if (error_list[i].data_is_error != NULL)
+                if (error_list[i].data_is_error != 0)
                 {
                     error_list[i].error_exist = 1;
                 }
@@ -205,9 +205,11 @@ static void detect_init(uint32_t time)
             {10, 10, 10},  // motor2
             {10, 10, 9},   // motor3
             {10, 10, 8},   // motor4
+            {10, 10, 10},  // friction left
+            {10, 10, 9},   // friction right
+            {10, 10, 12},  // trigger
             {2, 3, 14},    // yaw
             {2, 3, 13},    // pitch
-            {10, 10, 12},  // trigger
             {2, 3, 7},     // board gyro
             {5, 5, 7},     // board accel
             {40, 200, 7},  // board mag

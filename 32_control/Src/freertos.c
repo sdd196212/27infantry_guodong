@@ -153,8 +153,8 @@ void MX_FREERTOS_Init(void) {
 //  calibrate_tast_handle = osThreadCreate(osThread(cali), NULL);
 
   //�������?
-  // osThreadDef(DETECT, detect_task, osPriorityNormal, 0, 256);
-  // detect_handle = osThreadCreate(osThread(DETECT), NULL);
+  osThreadDef(DETECT, detect_task, osPriorityNormal, 0, 256);
+  detect_handle = osThreadCreate(osThread(DETECT), NULL);
 
   //����ϵͳ
   // osThreadDef(referee, referee_usart_task, osPriorityNormal, 0, 256);

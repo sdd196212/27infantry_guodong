@@ -128,6 +128,12 @@ int16_t shoot_control_loop(void)
   // U_shoot_set_mode();      // user
   shoot_feedback_update(); // 更新数据
 
+  // A lost remote must leave the firing state, not only mask its output.
+  if (toe_is_error(DBUS_TOE))
+  {
+    shoot_control.shoot_mode = SHOOT_STOP;
+  }
+
   if (shoot_control.shoot_mode == SHOOT_STOP)
   {
     // 设置拨弹轮的速度
@@ -200,14 +206,25 @@ int16_t shoot_control_loop(void)
   {
     // 关闭激光
     shoot_laser_off();
-    shoot_control.given_current = READY_TRIGGER_SPEED;
+    shoot_control.given_current = 0;
 
     // 关闭摩擦轮
-    shoot_control.motor_fric[0].speed_set =READY_TRIGGER_SPEED;
-    shoot_control.motor_fric[1].speed_set = READY_TRIGGER_SPEED;
+    shoot_control.motor_fric[0].speed_set = 0.0f;
+    shoot_control.motor_fric[1].speed_set = 0.0f;
 
     shoot_control.fric_speed_max[0] = -FRIC_SPEED_MAX;
     shoot_control.fric_speed_max[1] = FRIC_SPEED_MAX;
+
+    // STOP is zero torque; do not run a speed PID on residual wheel motion.
+    shoot_control.trigger_speed_set = 0.0f;
+    shoot_control.motor_fric[0].give_current = 0;
+    shoot_control.motor_fric[1].give_current = 0;
+    PID_clear(&shoot_control.fric_motor_pid[0]);
+    PID_clear(&shoot_control.fric_motor_pid[1]);
+    PID_clear(&shoot_control.trigger_motor_pid);
+    rc_flag = 0;
+    CAN_cmd_Friction(0, 0, 0, 0);
+    return 0;
   }
   else
   {
