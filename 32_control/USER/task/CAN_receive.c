@@ -89,26 +89,39 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
 }
 
 /**
- * @brief          发送电机控制电流(0x209,0x20A,0x20B,NULL)
+ * @brief          分别在CAN1发送yaw、CAN2发送pitch，控制帧ID均为0x2FF
  * @param[in]      yaw: (0x209) 6020电机控制电流, 范围 [-30000,30000]
  * @param[in]      pitch: (0x20A) 6020电机控制电流, 范围 [-30000,30000]
- * @param[in]      rev: (0x20B) 保留，电机控制电流
+ * @param[in]      rev: 保留参数，忽略；未使用电机槽位固定为0
  * @retval         none
  */
 void CAN_cmd_gimbal(int16_t yaw, int16_t pitch, int16_t rev)
 {
   uint32_t send_mail_box;
+  (void)rev; // Reserved for API compatibility; unused motor slots stay zero.
   gimbal_tx_message.StdId = CAN_GIMBAL_ALL_ID;
   gimbal_tx_message.IDE = CAN_ID_STD;
   gimbal_tx_message.RTR = CAN_RTR_DATA;
   gimbal_tx_message.DLC = 0x06;
+
+  // CAN1: yaw (0x209) keeps the first current slot of the 0x2FF frame.
   gimbal_can_send_data[0] = (yaw >> 8);
   gimbal_can_send_data[1] = yaw;
+  gimbal_can_send_data[2] = 0;
+  gimbal_can_send_data[3] = 0;
+  gimbal_can_send_data[4] = 0;
+  gimbal_can_send_data[5] = 0;
+  gimbal_can_send_data[6] = 0;
+  gimbal_can_send_data[7] = 0;
+  HAL_CAN_AddTxMessage(&YAW_CAN, &gimbal_tx_message, gimbal_can_send_data, &send_mail_box);
+
+  // HAL copies the payload into the mailbox before returning.
+  // CAN2: pitch (0x20A) keeps the second current slot of the 0x2FF frame.
+  gimbal_can_send_data[0] = 0;
+  gimbal_can_send_data[1] = 0;
   gimbal_can_send_data[2] = (pitch >> 8);
   gimbal_can_send_data[3] = pitch;
-  gimbal_can_send_data[4] = (rev >> 8);
-  gimbal_can_send_data[5] = rev;
-  HAL_CAN_AddTxMessage(&GIMBAL_CAN, &gimbal_tx_message, gimbal_can_send_data, &send_mail_box);
+  HAL_CAN_AddTxMessage(&PITCH_CAN, &gimbal_tx_message, gimbal_can_send_data, &send_mail_box);
 }
 
 /**
@@ -186,7 +199,7 @@ void CAN_cmd_Friction(int16_t left,int16_t right,int16_t shoot,int16_t rev)
   friction_can_send_data[6] = rev >> 8;
   friction_can_send_data[7] = rev;
 	
-	HAL_CAN_AddTxMessage(&CHASSIS_CAN, &friction_tx_message, friction_can_send_data, &send_mail_box);
+	HAL_CAN_AddTxMessage(&FRICTION_CAN, &friction_tx_message, friction_can_send_data, &send_mail_box);
 }
 
 

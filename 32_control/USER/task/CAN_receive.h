@@ -14,7 +14,10 @@
 #include "struct_typedef.h"
 
 #define CHASSIS_CAN hcan1
-#define GIMBAL_CAN hcan2
+// CAN1: chassis and yaw; CAN2: pitch, friction wheels and trigger.
+#define YAW_CAN hcan1
+#define PITCH_CAN hcan2
+#define FRICTION_CAN hcan2
 
 /* CAN数据发送 硬件ID*/
 typedef enum
@@ -58,10 +61,10 @@ typedef struct
 } motor_measure_t;
 
 /**
- * @brief          发送电机控制电流(0x209,0x20A,0x20B,NULL)
+ * @brief          分别在CAN1发送yaw、CAN2发送pitch，控制帧ID均为0x2FF
  * @param[in]      yaw: (0x209) 6020电机控制电流, 范围 [-30000,30000]
  * @param[in]      pitch: (0x20A) 6020电机控制电流, 范围 [-30000,30000]
- * @param[in]      rev: (0x20B) 保留，电机控制电流
+ * @param[in]      rev: 保留参数，忽略；未使用电机槽位固定为0
  * @retval         none
  */
 extern void CAN_cmd_gimbal(int16_t yaw, int16_t pitch, int16_t rev);
