@@ -13,9 +13,10 @@ static uint32_t tick;
 static unsigned delays;
 static int inject_rc;
 static jmp_buf task_end;
+int button_pin=1;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n",__LINE__,#c); failures++; } } while(0)
 const RC_ctrl_t *get_remote_control_point(void) { return &rc; }
-int HAL_GPIO_ReadPin(int port,int pin) { (void)port;(void)pin;return 1; }
+int HAL_GPIO_ReadPin(int port,int pin) { (void)port;(void)pin;return button_pin; }
 void laser_on(void) {}
 void laser_off(void) {}
 bool_t gimbal_cmd_to_shoot_stop(void) { return 0; }
@@ -78,6 +79,7 @@ static void test_offline_and_manual_start(void) {
   unsigned i;
   reset_shoot();rc.key.v=SHOOT_ON_KEYBOARD;shoot_control_loop();
   CHECK(shoot_control.shoot_mode!=SHOOT_STOP);CHECK(output[0]>0 && output[1]<0);
+  rc.key.v=SHOOT_OFF_KEYBOARD;tx_count=0;shoot_control_loop();expect_stopped();
   rc.key.v=0;error_list[DBUS_TOE].error_exist=1;tx_count=0;
   shoot_control_loop();expect_stopped();
   for(i=FRICTION_LEFT_MOTOR_TOE;i<=TRIGGER_MOTOR_TOE;i++)error_list[i].error_exist=1;
@@ -105,7 +107,41 @@ static void test_detection_startup(void) {
     }
   }
 }
+static void test_basic_trigger_and_direction(void) {
+  unsigned i;
+  reset_shoot();
+  rc.key.v=SHOOT_ON_KEYBOARD;
+  shoot_control_loop();
+  CHECK(output[0] > 0); /* right friction, ID 0x205 */
+  CHECK(output[1] < 0); /* left friction, ID 0x206 */
+
+  rc.key.v=0;
+  rc.mouse.press_l=1;
+  shoot_control_loop();
+  CHECK(output[2] < 0); /* trigger ID 0x207 keeps negative direction */
+
+  reset_shoot();
+  rc.key.v=SHOOT_ON_KEYBOARD;
+  shoot_control_loop();
+  button_pin=0;
+  rc.key.v=0;
+  rc.mouse.press_l=1;
+  shoot_control_loop();
+  CHECK(output[2] == 0); /* pressed micro-switch gates trigger */
+  button_pin=1;
+
+  reset_shoot();
+  rc.key.v=SHOOT_ON_KEYBOARD;
+  shoot_control_loop();
+  rc.key.v=0;
+  rc.mouse.press_l=1;
+  for (i=0; i<720; i++) shoot_control_loop();
+  CHECK(output[2] > 0); /* blocked trigger reverses after BLOCK_TIME */
+  for (i=0; i<REVERSE_TIME + 2; i++) shoot_control_loop();
+  CHECK(output[2] < 0); /* reverse phase ends and normal direction resumes */
+}
 int main(void) {
+  test_basic_trigger_and_direction();
   test_stop();test_offline_and_manual_start();test_detection_startup();
   printf("Shoot safety tests: %u failure(s)\n",failures);return failures?1:0;
 }

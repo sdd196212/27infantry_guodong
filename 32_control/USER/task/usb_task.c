@@ -418,11 +418,9 @@ void usb_rxdata_printf(void)
 	uint32_t yaw_data=0;
 	uint32_t pitch_data=0;
 	uint8_t i=0;
-	static int first_entry = 1;
 	INT_Yaw_angle = (*gimbal_INT_angle_point+0);
 	INT_Pitch_angle = (*(gimbal_INT_angle_point+1));
-	
-	get_shoot_heat0_limit_and_heat0(&shoot_control.heat_limit, &shoot_control.heat);
+
 	if(USB_Temp.flag)
 	{
 		crc_data = PY_CRC_16_T8_USB_i(usb_rxbuffer,USB_Temp.last_rxlen-2);
@@ -443,8 +441,6 @@ void usb_rxdata_printf(void)
 					USB_RxDataNode.pitch = 0;
 //					if(game_state.game_progress == 4)
 //					{	
-						first_entry = 1;		
-
 						//shoot_control.shoot_mode = SHOOT_STOP;//停止发弹
 //					}
 				}
@@ -501,14 +497,7 @@ void usb_rxdata_printf(void)
 					
 //					if(game_state.game_progress == 4)
 //      {
-					//shoot_control.shoot_mode = SHOOT_READY_FRIC;//开始发弹
-				    if (!toe_is_error(REFEREE_TOE) && (shoot_control.heat + SHOOT_HEAT_REMAIN_VALUE > shoot_control.heat_limit))
-					{
-						if (shoot_control.shoot_mode == SHOOT_BULLET || shoot_control.shoot_mode == SHOOT_CONTINUE_BULLET)
-						{
-							shoot_control.shoot_mode = SHOOT_READY_BULLET;
-						}
-					}
+					// shoot_control.shoot_mode = SHOOT_READY_FRIC; //开始发弹
 //				}
 //				if(game_state.game_progress == 5)
 //				{
