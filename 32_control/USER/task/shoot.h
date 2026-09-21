@@ -32,6 +32,9 @@
 #define BLOCK_TIME 700
 #define REVERSE_TIME 600
 #define PI_TEN 0.314f
+#define SHOOT_SWITCH_DEBOUNCE_TIME 3
+#define SHOOT_TRIGGER_TIMEOUT 3000
+#define SHOOT_CONTINUOUS_DELAY 100
 
 #define TRIGGER_ANGLE_PID_KP 800.0f
 #define TRIGGER_ANGLE_PID_KI 0.5f
@@ -63,6 +66,23 @@ typedef enum
   SHOOT_DONE,
 } shoot_mode_e;
 
+/* Public state values are fixed for diagnostics and other task interfaces. */
+typedef enum
+{
+  SHOOT_STATE_POWERLESS = 0,
+  SHOOT_STATE_STOP = 1,
+  SHOOT_STATE_KEY_MOUSE = 2,
+  SHOOT_STATE_DEBUG = 3,
+} shoot_state_e;
+
+typedef enum
+{
+  SHOOT_FIRE_IDLE = 0,
+  SHOOT_FIRE_SINGLE,
+  SHOOT_FIRE_BURST,
+  SHOOT_FIRE_CONTINUOUS,
+} shoot_fire_mode_e;
+
 typedef struct
 {
   const motor_measure_t *fric_motor_measure;
@@ -74,6 +94,8 @@ typedef struct
 typedef struct
 {
   shoot_mode_e shoot_mode;
+  shoot_state_e shoot_state;
+  shoot_fire_mode_e fire_mode;
   const RC_ctrl_t *shoot_rc;
   const motor_measure_t *shoot_motor_measure;
   fric_motor_t motor_fric[2];
@@ -97,6 +119,17 @@ typedef struct
   uint16_t rc_s_time;
   uint16_t block_time;
   uint16_t reverse_time;
+  uint16_t trigger_time;
+  uint8_t burst_remaining;
+  bool_t trigger_timeout;
+  bool_t trigger_active;
+  bool_t switch_armed;
+  bool_t reverse_active;
+  bool_t switch_raw;
+  bool_t switch_stable;
+  uint8_t switch_stable_time;
+  bool_t switch_press_event;
+  bool_t switch_release_event;
   bool_t move_flag;
   bool_t key;
   uint8_t key_time;

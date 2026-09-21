@@ -3,6 +3,7 @@
 extern shoot_control_t shoot_control;
 extern error_t error_list[];
 void MX_FREERTOS_Init(void);
+void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *can);
 CAN_HandleTypeDef hcan1={1},hcan2={2};
 int shoot_flag=2;
 static RC_ctrl_t rc;
@@ -13,15 +14,12 @@ static uint32_t tick;
 static unsigned delays;
 static int inject_rc;
 static jmp_buf task_end;
-int button_pin=1;
-#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n",__LINE__,#c); failures++; } } while(0)
+static int button_pin=1;
+static uint32_t feedback_id;
+static uint8_t feedback_data[8];
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n",__func__,__LINE__,#c); failures++; } } while(0)
 const RC_ctrl_t *get_remote_control_point(void) { return &rc; }
 int HAL_GPIO_ReadPin(int port,int pin) { (void)port;(void)pin;return button_pin; }
-void laser_on(void) {}
-void laser_off(void) {}
-bool_t gimbal_cmd_to_shoot_stop(void) { return 0; }
-void get_shoot_heat0_limit_and_heat0(uint16_t *limit,uint16_t *heat) { *limit=200;*heat=0; }
-fp32 loop_fp32_constrain(fp32 value,fp32 min,fp32 max) { while(value>max)value-=max-min;while(value<min)value+=max-min;return value; }
 void usb_task(void const *p) {(void)p;}
 void led_RGB_flow_task(void const *p) {(void)p;}
 void INS_task(void const *p) {(void)p;}
@@ -49,99 +47,232 @@ int HAL_CAN_AddTxMessage(CAN_HandleTypeDef *can,CAN_TxHeaderTypeDef *header,uint
   unsigned i;
   CHECK(can==&hcan2); CHECK(header->StdId==0x1FF); CHECK(header->DLC==8);
   for(i=0;i<4;i++)output[i]=(int16_t)((data[2*i]<<8)|data[2*i+1]);
+  CHECK(output[3]==0);
   *mailbox=0;tx_count++;return 0;
 }
 int HAL_CAN_GetRxMessage(CAN_HandleTypeDef *can,uint32_t fifo,CAN_RxHeaderTypeDef *header,uint8_t *data) {
-  (void)can;(void)fifo;memset(header,0,sizeof(*header));memset(data,0,8);return 0;
+  (void)can;(void)fifo;memset(header,0,sizeof(*header));
+  header->StdId=feedback_id;memcpy(data,feedback_data,8);return 0;
 }
+static void motor_feedback(unsigned id,int16_t rpm) {
+  feedback_id=id;memset(feedback_data,0,sizeof(feedback_data));
+  feedback_data[2]=(uint16_t)rpm >> 8;feedback_data[3]=(uint8_t)rpm;
+  HAL_CAN_RxFifo0MsgPendingCallback(&hcan2);
+}
+static void step(unsigned cycles) {
+  unsigned i;
+  for(i=0;i<cycles;i++) { tick++;shoot_control_loop(); }
+}
+static void switch_level(int level,unsigned cycles) {button_pin=level;step(cycles);}
 static void reset_shoot(void) {
-  memset(&shoot_control,0,sizeof(shoot_control));memset(&rc,0,sizeof(rc));
+  memset(&rc,0,sizeof(rc));
+  rc.rc.s[0]=RC_SW_MID;rc.rc.s[1]=RC_SW_MID;button_pin=1;
+  motor_feedback(0x205,0);motor_feedback(0x206,0);motor_feedback(0x207,0);
   memset(error_list,0,sizeof(error_t)*(ERROR_LIST_LENGHT+1));
-  rc.rc.s[0]=RC_SW_MID;rc.rc.s[1]=RC_SW_MID;
   shoot_flag=2;tx_count=0;memset(output,0,sizeof(output));shoot_init();
 }
-static void expect_stopped(void) {
-  CHECK(shoot_control.shoot_mode==SHOOT_STOP);
-  CHECK(tx_count==1);
-  CHECK(output[0]==0 && output[1]==0 && output[2]==0 && output[3]==0);
+static void keyboard_mode(void) {
+  reset_shoot();step(1);rc.key.v=SHOOT_ON_KEYBOARD;step(1);rc.key.v=0;step(1);
+  CHECK(output[0]>0 && output[1]<0);CHECK(output[2]==0);
+}
+static void expect_zero(void) { CHECK(output[0]==0 && output[1]==0 && output[2]==0); }
+static void expect_trigger_idle(void) {
+  CHECK(shoot_control.trigger_speed_set==0.0f);CHECK(output[2]==0);
+  CHECK(output[0]>0 && output[1]<0);
+}
+static void test_powerless_and_restore(void) {
+  reset_shoot();rc.rc.s[1]=RC_SW_DOWN;rc.key.v=SHOOT_ON_KEYBOARD;
+  rc.rc.s[0]=RC_SW_UP;rc.mouse.press_l=1;step(1);expect_zero();
+  motor_feedback(0x205,1000);motor_feedback(0x206,-1000);motor_feedback(0x207,-500);
+  step(1);expect_zero(); /* Powerless must not brake even when motors move. */
+  motor_feedback(0x205,0);motor_feedback(0x206,0);motor_feedback(0x207,0);
+  rc.rc.s[1]=RC_SW_MID;step(1);expect_zero();
+  step(110);expect_zero(); /* Holding stale Q/mouse after restoring must not start. */
+  rc.key.v=0;rc.mouse.press_l=0;step(1);
+  rc.key.v=SHOOT_ON_KEYBOARD;step(1);CHECK(output[0]>0 && output[1]<0);
+}
+static void test_stop_brakes_all_three(void) {
+  keyboard_mode();motor_feedback(0x205,1000);motor_feedback(0x206,-1000);motor_feedback(0x207,-500);
+  rc.key.v=SHOOT_OFF_KEYBOARD;step(1);
+  CHECK(output[0]<0 && output[1]>0 && output[2]>0);
   CHECK(shoot_control.motor_fric[0].speed_set==0 && shoot_control.motor_fric[1].speed_set==0);
+  CHECK(shoot_control.trigger_speed_set==0);
+  motor_feedback(0x205,0);motor_feedback(0x206,0);motor_feedback(0x207,0);step(3);expect_zero();
 }
-static void test_stop(void) {
-  reset_shoot();shoot_control_loop();
-  printf("STOP output: %d,%d,%d; targets: %.2f,%.2f\n",output[0],output[1],output[2],shoot_control.motor_fric[0].speed_set,shoot_control.motor_fric[1].speed_set);
-  expect_stopped();
-  shoot_control.fric_motor_pid[0].Iout=1500;shoot_control.fric_motor_pid[1].Iout=-1500;
-  shoot_control.trigger_motor_pid.Iout=1000;tx_count=0;shoot_control_loop();expect_stopped();
-  CHECK(shoot_control.fric_motor_pid[0].Iout==0 && shoot_control.fric_motor_pid[1].Iout==0);
-  CHECK(shoot_control.trigger_motor_pid.Iout==0);
+static void test_command_priority_and_debug_toggle(void) {
+  reset_shoot();step(1);rc.key.v=SHOOT_ON_KEYBOARD|SHOOT_OFF_KEYBOARD;rc.rc.s[0]=RC_SW_UP;
+  step(1);expect_zero();rc.key.v=SHOOT_ON_KEYBOARD;step(1);expect_zero();
+  rc.key.v=0;rc.rc.s[0]=RC_SW_MID;step(1);
+  rc.rc.s[0]=RC_SW_UP;step(1);CHECK(output[0]>0 && output[1]<0 && output[2]<0);
+  step(20);CHECK(output[2]<0); /* Left switch held up must not toggle repeatedly. */
+  rc.rc.s[0]=RC_SW_MID;step(1);rc.rc.s[0]=RC_SW_UP;rc.key.v=SHOOT_ON_KEYBOARD;
+  step(1);expect_zero(); /* Debug exit STOP beats simultaneous Q. */
+  rc.key.v=0;rc.rc.s[0]=RC_SW_MID;step(1);
+  rc.key.v=SHOOT_ON_KEYBOARD;rc.rc.s[0]=RC_SW_UP;step(1);expect_trigger_idle();
+  rc.key.v=0;rc.rc.s[0]=RC_SW_MID;step(1);rc.rc.s[0]=RC_SW_UP;step(1);expect_trigger_idle();
+  rc.key.v=SHOOT_OFF_KEYBOARD;step(1);expect_zero();
+  rc.key.v=0;step(1);expect_zero(); /* Ignored debug edges are not queued. */
 }
-static void test_offline_and_manual_start(void) {
+static void test_single_switch_cycle(void) {
+  keyboard_mode();rc.mouse.press_l=1;step(1);CHECK(output[2]<0);
+  rc.mouse.press_l=0;step(10);CHECK(shoot_control.trigger_speed_set<0);
+  switch_level(0,3);CHECK(shoot_control.trigger_speed_set<0); /* Pressed means loaded, not inhibited. */
+  switch_level(1,1);CHECK(shoot_control.trigger_speed_set<0);
+  switch_level(0,1);switch_level(1,2);CHECK(shoot_control.trigger_speed_set<0);
+  step(1);expect_trigger_idle();step(10);expect_trigger_idle();
+  switch_level(0,3);switch_level(1,3);expect_trigger_idle(); /* Idle switch activity cannot fire. */
+}
+static void test_three_rounds_and_right_hold(void) {
   unsigned i;
-  reset_shoot();rc.key.v=SHOOT_ON_KEYBOARD;shoot_control_loop();
-  CHECK(shoot_control.shoot_mode!=SHOOT_STOP);CHECK(output[0]>0 && output[1]<0);
-  rc.key.v=SHOOT_OFF_KEYBOARD;tx_count=0;shoot_control_loop();expect_stopped();
-  rc.key.v=0;error_list[DBUS_TOE].error_exist=1;tx_count=0;
-  shoot_control_loop();expect_stopped();
-  for(i=FRICTION_LEFT_MOTOR_TOE;i<=TRIGGER_MOTOR_TOE;i++)error_list[i].error_exist=1;
-  tx_count=0;shoot_control_loop();expect_stopped();
+  keyboard_mode();switch_level(0,3);rc.mouse.press_r=1;step(1);
+  CHECK(output[2]<0);
+  for(i=0;i<3;i++) {
+    if(i) switch_level(0,3);
+    switch_level(1,3);
+    if(i<2) CHECK(shoot_control.trigger_speed_set<0);
+    else expect_trigger_idle();
+  }
+  step(150);expect_trigger_idle(); /* Right hold is not continuous. */
+  rc.mouse.press_r=0;step(1);rc.mouse.press_r=1;step(1);CHECK(output[2]<0);
+}
+static void test_left_hold_and_release(void) {
+  keyboard_mode();switch_level(0,3);rc.mouse.press_l=1;step(1);switch_level(1,3);
+  expect_trigger_idle();step(90);expect_trigger_idle();step(10);CHECK(output[2]<0);
+  switch_level(0,3);switch_level(1,3);CHECK(shoot_control.trigger_speed_set<0);
+  rc.mouse.press_l=0;step(1);CHECK(shoot_control.trigger_speed_set<0);
+  switch_level(0,3);switch_level(1,3);expect_trigger_idle();step(110);expect_trigger_idle();
+}
+static void test_stop_cancels_pending_burst_and_held_mouse(void) {
+  keyboard_mode();switch_level(0,3);rc.mouse.press_r=1;step(1);switch_level(1,3);
+  rc.key.v=SHOOT_OFF_KEYBOARD;step(1);expect_zero();rc.key.v=0;step(1);
+  rc.key.v=SHOOT_ON_KEYBOARD;step(1);rc.key.v=0;step(110);expect_trigger_idle();
+  rc.mouse.press_r=0;step(1);rc.mouse.press_r=1;step(1);CHECK(output[2]<0);
+  rc.rc.s[1]=RC_SW_DOWN;step(1);expect_zero();
+}
+static void test_reverse_does_not_count_round(void) {
+  unsigned i;
+  keyboard_mode();switch_level(0,3);rc.mouse.press_r=1;step(1);rc.mouse.press_r=0;
+  step(BLOCK_TIME);CHECK(output[2]>0);
+  switch_level(1,3); /* Release caused by reverse must not consume a bullet. */
+  step(REVERSE_TIME);CHECK(shoot_control.trigger_speed_set<0);
+  motor_feedback(0x207,-500); /* Prevent another stall while completing rounds. */
+  for(i=0;i<3;i++) {
+    switch_level(0,3);switch_level(1,3);
+    if(i<2) CHECK(shoot_control.trigger_speed_set<0);
+    else CHECK(shoot_control.trigger_speed_set==0);
+  }
+  motor_feedback(0x207,0);step(1);expect_trigger_idle();
+}
+static void test_switch_timeout(void) {
+  keyboard_mode();rc.mouse.press_l=1;step(1);rc.mouse.press_l=0;
+  step(3050);expect_zero(); /* Never-loaded switch must not run forever. */
+  rc.key.v=SHOOT_ON_KEYBOARD;step(1);expect_trigger_idle();
+  switch_level(0,3);rc.mouse.press_l=1;step(1);rc.mouse.press_l=0;step(3050);expect_zero();
+}
+static void test_remote_loss(void) {
+  keyboard_mode();rc.mouse.press_l=1;step(110);error_list[DBUS_TOE].error_exist=1;
+  motor_feedback(0x205,1000);motor_feedback(0x207,-500);step(1);expect_zero();
+  motor_feedback(0x205,0);motor_feedback(0x207,0);
+  rc.key.v=SHOOT_ON_KEYBOARD;step(2);expect_zero();
+  error_list[DBUS_TOE].error_exist=0;step(110);expect_zero();
 }
 static void test_detection_startup(void) {
-  reset_shoot();memset(&rc,0,sizeof(rc));
-  MX_FREERTOS_Init();CHECK(detection!=NULL);
+  reset_shoot();memset(&rc,0,sizeof(rc));MX_FREERTOS_Init();CHECK(detection!=NULL);
   tick=0;delays=0;inject_rc=0;
   if(detection && setjmp(task_end)==0)detection(NULL);
-  printf("Remote absent: DBUS error=%u, detector registered=%u\n",toe_is_error(DBUS_TOE),detection!=NULL);
-  CHECK(toe_is_error(DBUS_TOE));
-  tx_count=0;shoot_control_loop();
-  /* With all devices absent, no frame or an explicit zero frame is safe. */
-  CHECK(output[0]==0 && output[1]==0 && output[2]==0);
+  CHECK(toe_is_error(DBUS_TOE));step(1);expect_zero();
   if(detection) {
     delays=0;inject_rc=1;
     if(setjmp(task_end)==0)detection(NULL);
     CHECK(!toe_is_error(DBUS_TOE));
     delays=0;inject_rc=2;
     if(setjmp(task_end)==0)detection(NULL);
-    {
-      unsigned i;
-      for(i=0;i<ERROR_LIST_LENGHT;i++)CHECK(!toe_is_error((uint8_t)i));
-    }
+    { unsigned i;for(i=0;i<ERROR_LIST_LENGHT;i++)CHECK(!toe_is_error((uint8_t)i)); }
   }
 }
-static void test_basic_trigger_and_direction(void) {
+/* These cases catch start edges leaking through mode boundaries, stale mouse
+ * levels, per-session (instead of per-round) timeouts and reverse miscounts. */
+static void test_invalid_switch_and_restore_edge(void) {
+  keyboard_mode();rc.rc.s[1]=0;step(1);expect_zero();
+  CHECK(shoot_control.shoot_state==SHOOT_STATE_POWERLESS);
+  rc.rc.s[1]=RC_SW_MID;rc.rc.s[0]=RC_SW_UP;rc.key.v=SHOOT_ON_KEYBOARD;
+  step(1);expect_zero();CHECK(shoot_control.shoot_state==SHOOT_STATE_STOP);
+  step(10);expect_zero();
+}
+static void test_held_left_on_entry(void) {
+  reset_shoot();step(1);rc.mouse.press_l=1;step(150);
+  rc.key.v=SHOOT_ON_KEYBOARD;step(1);rc.key.v=0;step(150);expect_trigger_idle();
+  rc.mouse.press_l=0;step(1);rc.mouse.press_l=1;step(1);CHECK(output[2]<0);
+}
+static void test_debug_keeps_running_across_rounds(void) {
   unsigned i;
-  reset_shoot();
-  rc.key.v=SHOOT_ON_KEYBOARD;
-  shoot_control_loop();
-  CHECK(output[0] > 0); /* right friction, ID 0x205 */
-  CHECK(output[1] < 0); /* left friction, ID 0x206 */
-
-  rc.key.v=0;
-  rc.mouse.press_l=1;
-  shoot_control_loop();
-  CHECK(output[2] < 0); /* trigger ID 0x207 keeps negative direction */
-
-  reset_shoot();
-  rc.key.v=SHOOT_ON_KEYBOARD;
-  shoot_control_loop();
-  button_pin=0;
-  rc.key.v=0;
-  rc.mouse.press_l=1;
-  shoot_control_loop();
-  CHECK(output[2] == 0); /* pressed micro-switch gates trigger */
-  button_pin=1;
-
-  reset_shoot();
-  rc.key.v=SHOOT_ON_KEYBOARD;
-  shoot_control_loop();
-  rc.key.v=0;
-  rc.mouse.press_l=1;
-  for (i=0; i<720; i++) shoot_control_loop();
-  CHECK(output[2] > 0); /* blocked trigger reverses after BLOCK_TIME */
-  for (i=0; i<REVERSE_TIME + 2; i++) shoot_control_loop();
-  CHECK(output[2] < 0); /* reverse phase ends and normal direction resumes */
+  reset_shoot();step(1);rc.rc.s[0]=RC_SW_UP;step(1);
+  motor_feedback(0x207,-500);
+  for(i=0;i<7;i++) {
+    switch_level(0,3);switch_level(1,3);
+    CHECK(shoot_control.trigger_speed_set<0);
+    step(500);
+    CHECK(shoot_control.shoot_state==SHOOT_STATE_DEBUG);
+    CHECK(shoot_control.trigger_speed_set<0);
+  }
+}
+static void test_continuous_timeout_is_per_round(void) {
+  unsigned i;
+  keyboard_mode();rc.mouse.press_l=1;step(110);motor_feedback(0x207,-500);
+  for(i=0;i<7;i++) {
+    switch_level(0,3);switch_level(1,3);step(500);
+    CHECK(shoot_control.shoot_state==SHOOT_STATE_KEY_MOUSE);
+    CHECK(shoot_control.trigger_speed_set<0);
+  }
+  rc.mouse.press_l=0;step(1);switch_level(0,3);switch_level(1,3);
+  CHECK(shoot_control.trigger_speed_set==0);
+}
+static void test_timeout_brakes_same_cycle_and_latches(void) {
+  keyboard_mode();rc.mouse.press_l=1;step(1);rc.mouse.press_l=0;
+  motor_feedback(0x205,1000);motor_feedback(0x206,-1000);motor_feedback(0x207,-500);
+  step(2999);
+  CHECK(shoot_control.shoot_state==SHOOT_STATE_STOP);
+  CHECK(shoot_control.trigger_timeout);
+  CHECK(output[0]<0 && output[1]>0 && output[2]>0);
+  step(5);CHECK(shoot_control.trigger_timeout);
+  rc.key.v=SHOOT_ON_KEYBOARD;step(1);CHECK(!shoot_control.trigger_timeout);
+}
+static void test_stop_clears_drive_integral_immediately(void) {
+  keyboard_mode();rc.mouse.press_l=1;step(500);
+  motor_feedback(0x205,1);motor_feedback(0x206,-1);motor_feedback(0x207,-1);
+  rc.key.v=SHOOT_OFF_KEYBOARD;step(1);
+  CHECK(output[0]<0 && output[1]>0 && output[2]>=0);
+}
+static void test_reverse_feedback_cannot_consume_round(void) {
+  keyboard_mode();switch_level(0,3);rc.mouse.press_r=1;step(1);step(700);
+  CHECK(shoot_control.reverse_active);motor_feedback(0x207,500);
+  step(600);switch_level(1,3);
+  CHECK(shoot_control.burst_remaining==3);
+  motor_feedback(0x207,-500);switch_level(0,3);switch_level(1,3);
+  CHECK(shoot_control.burst_remaining==2);
+}
+static void test_busy_burst_does_not_queue_left_hold(void) {
+  unsigned i;
+  keyboard_mode();rc.mouse.press_r=1;step(1);rc.mouse.press_l=1;step(110);
+  for(i=0;i<3;i++){switch_level(0,3);switch_level(1,3);}
+  step(150);expect_trigger_idle();
+  rc.mouse.press_l=0;step(1);rc.mouse.press_l=1;step(1);CHECK(output[2]<0);
+}
+static void test_reinit_clears_pending_burst(void) {
+  keyboard_mode();rc.mouse.press_r=1;step(1);step(710);
+  reset_shoot();CHECK(shoot_control.shoot_state==SHOOT_STATE_POWERLESS);
+  CHECK(shoot_control.burst_remaining==0 && shoot_control.reverse_time==0);
+  CHECK(shoot_control.trigger_speed_set==0 && shoot_control.given_current==0);
 }
 int main(void) {
-  test_basic_trigger_and_direction();
-  test_stop();test_offline_and_manual_start();test_detection_startup();
-  printf("Shoot safety tests: %u failure(s)\n",failures);return failures?1:0;
+  test_powerless_and_restore();test_stop_brakes_all_three();test_command_priority_and_debug_toggle();
+  test_single_switch_cycle();test_three_rounds_and_right_hold();test_left_hold_and_release();
+  test_stop_cancels_pending_burst_and_held_mouse();test_reverse_does_not_count_round();
+  test_switch_timeout();test_remote_loss();test_detection_startup();
+  test_invalid_switch_and_restore_edge();test_held_left_on_entry();
+  test_debug_keeps_running_across_rounds();test_continuous_timeout_is_per_round();
+  test_timeout_brakes_same_cycle_and_latches();test_stop_clears_drive_integral_immediately();
+  test_reverse_feedback_cannot_consume_round();test_busy_burst_does_not_queue_left_hold();
+  test_reinit_clears_pending_burst();
+  printf("Shoot state machine tests: %u failure(s)\n",failures);return failures?1:0;
 }
