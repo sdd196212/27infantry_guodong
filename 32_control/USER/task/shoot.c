@@ -1,3 +1,11 @@
+/**
+ * @file shoot.c
+ * @brief RoboMaster 射击机构控制：摩擦轮、拨弹电机和微动开关状态机。
+ *
+ * 每个控制周期按“采集反馈 -> 仲裁模式 -> 更新发弹 -> 输出 CAN 电流”的顺序运行。
+ * 状态 0 直接输出零电流，状态 1 使用零速 PID 制动，状态 2/3 才允许拨弹。
+ */
+
 #include "shoot.h"
 #include "user_c.h"
 #include <string.h>
@@ -6,18 +14,25 @@
 
 shoot_control_t shoot_control;
 
+/* 输入边沿和微动开关消抖使用的跨周期数据。 */
 static uint16_t last_keys;
 static uint16_t last_trigger_ecd;
 static uint8_t last_left_switch;
+/* 防止切换模式时已经按住的鼠标键被误识别为新指令。 */
 static bool_t left_mouse_ready;
 static bool_t right_mouse_ready;
 
+/* 内部函数按控制流程排列，便于从主循环向下阅读。 */
 static void shoot_feedback_update(void);
 static void shoot_command_update(void);
 static void shoot_trigger_update(void);
 static void shoot_enter_state(shoot_state_e state);
 static void trigger_motor_turn_back(void);
 
+/**
+ * @brief 初始化射击控制器、PID 和输入边沿状态。
+ * @note 上电默认进入无力状态，必须先离开右拨杆下档，再通过新指令启动。
+ */
 void shoot_init(void)
 {
   static const fp32 trigger_pid[3] = {
@@ -33,7 +48,7 @@ void shoot_init(void)
   shoot_control.shoot_state = SHOOT_STATE_POWERLESS;
   shoot_control.shoot_rc = get_remote_control_point();
   shoot_control.shoot_motor_measure = get_trigger_motor_measure_point();
-  /* CAN2 0x1FF: slot 0 = 0x205/right (+), slot 1 = 0x206/left (-). */
+  /* CAN2 0x1FF：槽 0 为右摩擦轮，槽 1 为左摩擦轮。 */
   shoot_control.motor_fric[0].fric_motor_measure = get_friction_rigth_motor_measure_point();
   shoot_control.motor_fric[1].fric_motor_measure = get_friction_left_motor_measure_point();
 
@@ -49,6 +64,7 @@ void shoot_init(void)
   last_keys = shoot_control.shoot_rc->key.v;
   last_left_switch = shoot_control.shoot_rc->rc.s[0];
   last_trigger_ecd = shoot_control.shoot_motor_measure->ecd;
+  /* 初始化为“未释放”，要求模式切换后先释放鼠标再接受按下沿。 */
   left_mouse_ready = right_mouse_ready = 0;
   shoot_control.switch_raw = BUTTON_TRIGGER_STATE;
   shoot_control.switch_stable = SWITCH_TRIGGER_OFF;
@@ -56,6 +72,10 @@ void shoot_init(void)
   shoot_control.set_angle = shoot_control.angle;
 }
 
+/**
+ * @brief 射击任务主控制周期。
+ * @return 当前拨弹电机输出电流，实际 CAN 发送由 CAN_cmd_Friction 完成。
+ */
 int16_t shoot_control_loop(void)
 {
   shoot_feedback_update();
@@ -67,9 +87,10 @@ int16_t shoot_control_loop(void)
     shoot_trigger_update();
   }
 
-  /* Compute outputs after trigger processing: a timeout brakes this cycle. */
+  /* 先更新发弹状态，确保超时在本周期立即切换到制动输出。 */
   if (shoot_control.shoot_state == SHOOT_STATE_POWERLESS)
   {
+    /* 无力模式不调用速度 PID，避免电机仍得到制动电流。 */
     shoot_control.motor_fric[0].speed_set = shoot_control.motor_fric[1].speed_set = 0.0f;
     shoot_control.trigger_speed_set = shoot_control.speed_set = 0.0f;
     shoot_control.motor_fric[0].give_current = shoot_control.motor_fric[1].give_current = 0;
@@ -83,11 +104,13 @@ int16_t shoot_control_loop(void)
 
   if (shoot_control.shoot_state == SHOOT_STATE_STOP)
   {
+    /* 停止模式设为零速，由 PID 消除机械惯性。 */
     shoot_control.motor_fric[0].speed_set = shoot_control.motor_fric[1].speed_set = 0.0f;
     shoot_control.trigger_speed_set = 0.0f;
   }
   else
   {
+    /* 锁定摩擦轮方向：右轮正转，左轮反转。 */
     shoot_control.motor_fric[0].speed_set = shoot_control.fric_speed_max[0];
     shoot_control.motor_fric[1].speed_set = -shoot_control.fric_speed_max[1];
   }
@@ -95,7 +118,7 @@ int16_t shoot_control_loop(void)
 
   if (!shoot_control.trigger_active)
   {
-    /* Discard drive integral before zero-speed braking, including between shots. */
+    /* 空闲时清除拨弹积分，避免上一发的积分电流导致再次误转。 */
     PID_clear(&shoot_control.trigger_motor_pid);
   }
   shoot_control.trigger_motor_pid.max_out = shoot_control.trigger_active
@@ -111,15 +134,23 @@ int16_t shoot_control_loop(void)
   return shoot_control.given_current;
 }
 
+/**
+ * @brief 两个摩擦轮速度闭环。
+ * @param control 射击控制器。
+ * @note speed_set 的符号直接表达电机方向，调用者负责先设置目标速度。
+ */
 void Friction_Control_Loop(shoot_control_t *control)
 {
   uint8_t i;
   fp32 max_speed = 0.0f;
   fp32 scale;
+  /* 保护目标速度，避免配置值超过电机允许范围。 */
   for (i = 0; i < 2; i++)
   {
     if (fabs(control->motor_fric[i].speed_set) > max_speed)
+    {
       max_speed = fabs(control->motor_fric[i].speed_set);
+    }
   }
   if (max_speed > MAX_FRIC_SPEED)
   {
@@ -129,14 +160,21 @@ void Friction_Control_Loop(shoot_control_t *control)
   }
   for (i = 0; i < 2; i++)
   {
+    /* 停止模式每周期清除积分，防止残余积分产生持续电流。 */
     if (control->motor_fric[i].speed_set == 0.0f)
+    {
       PID_clear(&control->fric_motor_pid[i]);
+    }
     PID_calc(&control->fric_motor_pid[i], control->motor_fric[i].speed,
              control->motor_fric[i].speed_set);
     control->motor_fric[i].give_current = (int16_t)control->fric_motor_pid[i].out;
   }
 }
 
+/**
+ * @brief 读取遥控器/键盘并完成主状态仲裁。
+ * @note 该函数只改变模式和任务，不直接驱动电机。
+ */
 static void shoot_command_update(void)
 {
   const uint8_t right_switch = shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL];
@@ -145,9 +183,10 @@ static void shoot_command_update(void)
   const bool_t q_edge = (keys & SHOOT_ON_KEYBOARD) && !(last_keys & SHOOT_ON_KEYBOARD);
   const bool_t left_up_edge = switch_is_up(left_switch) && !switch_is_up(last_left_switch);
 
-  /* Consume edges even when blocked; never replay commands after recovery. */
+  /* 先保存边沿基准，即使当前被安全状态拦截，也不能在恢复后重放旧指令。 */
   last_keys = keys;
   last_left_switch = left_switch;
+  /* 失联、右拨杆下档或非法值都直接进入最高优先级的无力模式。 */
   if (toe_is_error(DBUS_TOE) ||
       (!switch_is_up(right_switch) && !switch_is_mid(right_switch)))
   {
@@ -160,29 +199,51 @@ static void shoot_command_update(void)
     return;
   }
 
-  /* Priority 0 > 1 > 2 > 3 applies to competing transition requests. */
+  /* 同一周期的命令优先级：E/停止 > Q/键鼠 > 左杆/调试。 */
   if ((keys & SHOOT_OFF_KEYBOARD) ||
       (left_up_edge && shoot_control.shoot_state == SHOOT_STATE_DEBUG))
+  {
     shoot_enter_state(SHOOT_STATE_STOP);
+  }
   else if (q_edge)
+  {
     shoot_enter_state(SHOOT_STATE_KEY_MOUSE);
+  }
   else if (left_up_edge && shoot_control.shoot_state == SHOOT_STATE_STOP)
+  {
     shoot_enter_state(SHOOT_STATE_DEBUG);
+  }
 }
 
+/**
+ * @brief 根据当前子状态启动或完成一发拨弹。
+ * @note 微动开关释放事件是唯一的有效发弹计数依据。
+ */
 static void shoot_trigger_update(void)
 {
+  /*
+   * 这里只处理拨弹请求，不直接发送电流：
+   *   - 左键上升沿产生单发；持续按住达到阈值后转为连发；
+   *   - 右键上升沿产生固定三发；三发期间不接受新的鼠标任务；
+   *   - 调试状态始终保持连发；
+   *   - 每发必须完成“稳定按下 -> 稳定释放”才扣减余量。
+   */
   bool_t was_reversing;
   const bool_t debug = shoot_control.shoot_state == SHOOT_STATE_DEBUG;
 
   if (debug)
+  {
     shoot_control.fire_mode = SHOOT_FIRE_CONTINUOUS;
+  }
   else
   {
     if (shoot_control.fire_mode == SHOOT_FIRE_BURST)
     {
-      /* Ignore, rather than queue, left-button commands during a fixed burst. */
-      if (shoot_control.press_l) left_mouse_ready = 0;
+      /* 三发执行期间丢弃左键请求，避免三发结束后突然补发。 */
+      if (shoot_control.press_l)
+      {
+        left_mouse_ready = 0;
+      }
       shoot_control.press_l_time = 0;
     }
     if (shoot_control.fire_mode == SHOOT_FIRE_IDLE)
@@ -191,7 +252,10 @@ static void shoot_trigger_update(void)
       {
         shoot_control.fire_mode = SHOOT_FIRE_BURST;
         shoot_control.burst_remaining = 3;
-        if (shoot_control.press_l) left_mouse_ready = 0;
+        if (shoot_control.press_l)
+        {
+          left_mouse_ready = 0;
+        }
         shoot_control.press_l_time = 0;
       }
       else if (left_mouse_ready && shoot_control.press_l && !shoot_control.last_press_l)
@@ -207,7 +271,9 @@ static void shoot_trigger_update(void)
       shoot_control.burst_remaining = 0;
     }
     if (shoot_control.fire_mode == SHOOT_FIRE_CONTINUOUS && shoot_control.press_r)
+    {
       right_mouse_ready = 0;
+    }
   }
 
   if (!shoot_control.trigger_active && shoot_control.fire_mode != SHOOT_FIRE_IDLE)
@@ -239,8 +305,7 @@ static void shoot_trigger_update(void)
       ? SHOOT_CONTINUE_BULLET : SHOOT_BULLET;
   if (was_reversing || shoot_control.reverse_active || shoot_control.speed > 0.0f)
   {
-    /* A release during reverse/coasting is not a shot. Require a fresh stable
-     * pressed level after normal motion resumes, even if the pin stayed low. */
+    /* 反转或反馈仍为正向时忽略释放事件，必须重新确认按下后才能计数。 */
     shoot_control.switch_armed = 0;
     shoot_control.switch_stable_time = 0;
     return;
@@ -248,7 +313,9 @@ static void shoot_trigger_update(void)
   if (shoot_control.switch_stable == SWITCH_TRIGGER_ON &&
       shoot_control.switch_raw == SWITCH_TRIGGER_ON &&
       shoot_control.switch_stable_time >= SHOOT_SWITCH_DEBOUNCE_TIME)
+  {
     shoot_control.switch_armed = 1;
+  }
 
   if (shoot_control.switch_release_event && shoot_control.switch_armed)
   {
@@ -268,8 +335,12 @@ static void shoot_trigger_update(void)
   }
 }
 
+/**
+ * @brief 检测拨弹堵转并执行一次反转恢复。
+ */
 static void trigger_motor_turn_back(void)
 {
+  /* 堵转时先反转恢复；正常运行时低速累计时间，达到阈值才反转。 */
   if (shoot_control.reverse_active)
   {
     shoot_control.reverse_time += SHOOT_CONTROL_TIME;
@@ -291,15 +362,24 @@ static void trigger_motor_turn_back(void)
     }
   }
   else
+  {
     shoot_control.block_time = 0;
+  }
 
-  /* Preserve the established normal negative direction and recovery speed. */
+  /* 正常拨弹保持负方向，堵转恢复阶段临时改为正方向。 */
   shoot_control.trigger_speed_set = shoot_control.reverse_active ? -TRIGGER_SPEED : TRIGGER_SPEED;
 }
 
+/**
+ * @brief 切换主状态并清除旧状态遗留的发弹任务。
+ */
 static void shoot_enter_state(shoot_state_e state)
 {
-  if (shoot_control.shoot_state == state) return;
+  /* 切换主状态时清空未完成发弹、余量、反转计时和 PID 积分。 */
+  if (shoot_control.shoot_state == state)
+  {
+    return;
+  }
   shoot_control.shoot_state = state;
   shoot_control.fire_mode = SHOOT_FIRE_IDLE;
   shoot_control.burst_remaining = 0;
@@ -311,7 +391,9 @@ static void shoot_enter_state(shoot_state_e state)
   left_mouse_ready = !shoot_control.press_l;
   right_mouse_ready = !shoot_control.press_r;
   if (state == SHOOT_STATE_KEY_MOUSE || state == SHOOT_STATE_DEBUG)
+  {
     shoot_control.trigger_timeout = 0;
+  }
   shoot_control.shoot_mode = (state == SHOOT_STATE_POWERLESS || state == SHOOT_STATE_STOP)
       ? SHOOT_STOP : SHOOT_READY_FRIC;
   PID_clear(&shoot_control.trigger_motor_pid);
@@ -319,21 +401,41 @@ static void shoot_enter_state(shoot_state_e state)
   PID_clear(&shoot_control.fric_motor_pid[1]);
 }
 
+/**
+ * @brief 采集电机、鼠标和微动开关反馈，并生成本周期事件。
+ */
 static void shoot_feedback_update(void)
 {
   const motor_measure_t *trigger = shoot_control.shoot_motor_measure;
   const bool_t raw_key = BUTTON_TRIGGER_STATE;
   int32_t ecd_delta = (int32_t)trigger->ecd - last_trigger_ecd;
   last_trigger_ecd = trigger->ecd;
+  /* 读取三个电机反馈，并更新拨弹编码器累计圈数。 */
   shoot_control.speed = trigger->speed_rpm * MOTOR_RPM_TO_SPEED;
-  shoot_control.motor_fric[0].speed = shoot_control.motor_fric[0].fric_motor_measure->speed_rpm * M3508_MOTOR_RPM_TO_VECTOR;
-  shoot_control.motor_fric[1].speed = shoot_control.motor_fric[1].fric_motor_measure->speed_rpm * M3508_MOTOR_RPM_TO_VECTOR;
-  if (ecd_delta > HALF_ECD_RANGE) shoot_control.ecd_count--;
-  else if (ecd_delta < -HALF_ECD_RANGE) shoot_control.ecd_count++;
-  if (shoot_control.ecd_count == FULL_COUNT) shoot_control.ecd_count = -(FULL_COUNT - 1);
-  else if (shoot_control.ecd_count == -FULL_COUNT) shoot_control.ecd_count = FULL_COUNT - 1;
-  shoot_control.angle = (shoot_control.ecd_count * ECD_RANGE + trigger->ecd) * MOTOR_ECD_TO_ANGLE;
+  shoot_control.motor_fric[0].speed =
+      shoot_control.motor_fric[0].fric_motor_measure->speed_rpm * M3508_MOTOR_RPM_TO_VECTOR;
+  shoot_control.motor_fric[1].speed =
+      shoot_control.motor_fric[1].fric_motor_measure->speed_rpm * M3508_MOTOR_RPM_TO_VECTOR;
+  if (ecd_delta > HALF_ECD_RANGE)
+  {
+    shoot_control.ecd_count--;
+  }
+  else if (ecd_delta < -HALF_ECD_RANGE)
+  {
+    shoot_control.ecd_count++;
+  }
+  if (shoot_control.ecd_count == FULL_COUNT)
+  {
+    shoot_control.ecd_count = -(FULL_COUNT - 1);
+  }
+  else if (shoot_control.ecd_count == -FULL_COUNT)
+  {
+    shoot_control.ecd_count = FULL_COUNT - 1;
+  }
+  shoot_control.angle =
+      (shoot_control.ecd_count * ECD_RANGE + trigger->ecd) * MOTOR_ECD_TO_ANGLE;
 
+  /* 微动开关消抖：事件只保持一个控制周期。 */
   shoot_control.switch_press_event = shoot_control.switch_release_event = 0;
   if (raw_key != shoot_control.switch_raw)
   {
@@ -341,7 +443,9 @@ static void shoot_feedback_update(void)
     shoot_control.switch_stable_time = SHOOT_CONTROL_TIME;
   }
   else if (shoot_control.switch_stable_time < SHOOT_SWITCH_DEBOUNCE_TIME)
+  {
     shoot_control.switch_stable_time += SHOOT_CONTROL_TIME;
+  }
   if (shoot_control.switch_stable_time >= SHOOT_SWITCH_DEBOUNCE_TIME &&
       shoot_control.switch_stable != shoot_control.switch_raw)
   {
@@ -351,16 +455,33 @@ static void shoot_feedback_update(void)
   }
   shoot_control.key = shoot_control.switch_stable;
 
+  /* 保存鼠标边沿，并限制持续按键计时的最大值。 */
   shoot_control.last_press_l = shoot_control.press_l;
   shoot_control.last_press_r = shoot_control.press_r;
   shoot_control.press_l = shoot_control.shoot_rc->mouse.press_l;
   shoot_control.press_r = shoot_control.shoot_rc->mouse.press_r;
-  if (!shoot_control.press_l) left_mouse_ready = 1;
-  if (!shoot_control.press_r) right_mouse_ready = 1;
-  if (!shoot_control.press_l || !left_mouse_ready) shoot_control.press_l_time = 0;
+  if (!shoot_control.press_l)
+  {
+    left_mouse_ready = 1;
+  }
+  if (!shoot_control.press_r)
+  {
+    right_mouse_ready = 1;
+  }
+  if (!shoot_control.press_l || !left_mouse_ready)
+  {
+    shoot_control.press_l_time = 0;
+  }
   else if (shoot_control.press_l_time < SHOOT_CONTINUOUS_DELAY)
+  {
     shoot_control.press_l_time += SHOOT_CONTROL_TIME;
-  if (!shoot_control.press_r || !right_mouse_ready) shoot_control.press_r_time = 0;
+  }
+  if (!shoot_control.press_r || !right_mouse_ready)
+  {
+    shoot_control.press_r_time = 0;
+  }
   else if (shoot_control.press_r_time < SHOOT_CONTINUOUS_DELAY)
+  {
     shoot_control.press_r_time += SHOOT_CONTROL_TIME;
+  }
 }
