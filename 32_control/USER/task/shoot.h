@@ -4,8 +4,8 @@
 /*
  * 射击机构控制接口。
  * CAN2 / 0x1FF 的槽位固定为：右摩擦轮 0x205（正方向）、左摩擦轮
- * 0x206（负方向）、拨弹电机 0x207（负方向）。主状态优先级为：
- * 无力(0) > 停止(1) > 键鼠(2) > 调试(3)。
+ * 0x206（负方向）、拨弹电机 0x207（负方向）。无力(0)条件始终优先，
+ * 停止(1)、键鼠(2)、调试(3)由新指令切换，不因发弹等待时间自动退出。
  */
 #include "struct_typedef.h"
 #include "CAN_receive.h"
@@ -24,46 +24,54 @@
 #define HALF_ECD_RANGE 4096
 #define ECD_RANGE 8191
 #define FULL_COUNT 18
-#define MOTOR_RPM_TO_SPEED 0.00290888208665721596153948461415f
 #define MOTOR_ECD_TO_ANGLE 0.000021305288720633905968306772076277f
 
-/* 电机方向和目标速度：这些符号方向已按当前机械安装确认。 */
-#define TRIGGER_SPEED (-4.0f)
-#define CONTINUE_TRIGGER_SPEED (-8.0f)
-#define READY_TRIGGER_SPEED (-4.0f)
-#define FRIC_SPEED_MAX 2.7f
-#define MAX_FRIC_SPEED 3.0f
+/*
+ * 固定目标转速，单位均为电机转子 RPM，与 CAN speed_rpm 一致，
+ * 不是减速器输出轴转速。调速只需修改下面两个宏：
+ * 摩擦轮取正值，右轮使用正号、左轮使用负号；拨弹正常为负，反转取相反数。
+ * 默认值由原摩擦轮 2.7、拨弹 -4.0 换算，保持原有实际转速。
+ */
+#define FRIC_SPEED_RPM 6500.0f
+#define TRIGGER_SPEED_RPM (-1400.0f)
 
 /* 微动开关低电平有效：按下表示上膛，释放表示完成一发。 */
 #define SWITCH_TRIGGER_ON 0
 #define SWITCH_TRIGGER_OFF 1
 #define SHOOT_SWITCH_DEBOUNCE_TIME 3
-#define SHOOT_TRIGGER_TIMEOUT 3000
 #define SHOOT_CONTINUOUS_DELAY 100
 
-/* 堵转判断和自动反转参数，单位为 1 ms 控制周期。 */
-#define BLOCK_TRIGGER_SPEED 1.0f
+/* 旧接口兼容常量：自动超时停机已取消，控制逻辑不再使用此值。 */
+#define SHOOT_TRIGGER_TIMEOUT 3000
+
+/* 拨弹反馈绝对值低于此 RPM 阈值时累计堵转时间；时间单位为 ms。 */
+#define BLOCK_TRIGGER_SPEED_RPM 343.7747f
 #define BLOCK_TIME 700
 #define REVERSE_TIME 600
 #define PI_TEN 0.314f
 
-/* 拨弹位置 PID。 */
-#define TRIGGER_ANGLE_PID_KP 800.0f
-#define TRIGGER_ANGLE_PID_KI 0.5f
-#define TRIGGER_ANGLE_PID_KD 1.0f
+/*
+ * 拨弹速度 PID：误差单位已统一为 RPM。
+ * 原 Kp/Ki/Kd 均乘以 0.002908882086657216，保持相同误差对应的电流。
+ * MAX_OUT/MAX_IOUT 是 CAN 电流指令限幅，不是转速上下限，继续保留。
+ */
+#define TRIGGER_SPEED_PID_KP 2.32710567f
+#define TRIGGER_SPEED_PID_KI 0.00145444104f
+#define TRIGGER_SPEED_PID_KD 0.00290888209f
 #define TRIGGER_BULLET_PID_MAX_OUT 10000.0f
 #define TRIGGER_BULLET_PID_MAX_IOUT 9000.0f
 #define TRIGGER_READY_PID_MAX_OUT 10000.0f
 #define TRIGGER_READY_PID_MAX_IOUT 7000.0f
 
-/* 两个摩擦轮速度 PID。 */
-#define FRICTION_MOTOR_LEFT_SPEED_PID_KP 15000.0f
-#define FRICTION_MOTOR_LEFT_SPEED_PID_KI 10.0f
+/* 摩擦轮速度 PID：原增益乘以 0.0004158097489034945，误差单位为 RPM。
+ * 积分和微分仍按原控制周期计算，电流输出及积分限幅保持不变。 */
+#define FRICTION_MOTOR_LEFT_SPEED_PID_KP 6.23714623f
+#define FRICTION_MOTOR_LEFT_SPEED_PID_KI 0.00415809749f
 #define FRICTION_MOTOR_LEFT_SPEED_PID_KD 0.0f
 #define FRICTION_MOTOR_LEFT_SPEED_PID_MAX_OUT 16000.0f
 #define FRICTION_MOTOR_LEFT_SPEED_PID_MAX_IOUT 2000.0f
-#define FRICTION_MOTOR_RIGHT_SPEED_PID_KP 15000.0f
-#define FRICTION_MOTOR_RIGHT_SPEED_PID_KI 10.0f
+#define FRICTION_MOTOR_RIGHT_SPEED_PID_KP 6.23714623f
+#define FRICTION_MOTOR_RIGHT_SPEED_PID_KI 0.00415809749f
 #define FRICTION_MOTOR_RIGHT_SPEED_PID_KD 0.0f
 #define FRICTION_MOTOR_RIGHT_SPEED_PID_MAX_OUT 16000.0f
 #define FRICTION_MOTOR_RIGHT_SPEED_PID_MAX_IOUT 2000.0f
@@ -102,8 +110,8 @@ typedef enum
 typedef struct
 {
   const motor_measure_t *fric_motor_measure;
-  fp32 speed;
-  fp32 speed_set;
+  fp32 speed;     /* CAN 反馈的电机转子转速，RPM。 */
+  fp32 speed_set; /* 电机转子目标转速，RPM；符号表示方向。 */
   int16_t give_current;
 } fric_motor_t;
 
@@ -121,10 +129,8 @@ typedef struct
   fric_motor_t motor_fric[2];
   pid_type_def trigger_motor_pid;
   pid_type_def fric_motor_pid[2];
-  fp32 fric_speed_max[2];
-  fp32 fric_speed_min[2];
 
-  /* 拨弹目标、反馈、角度和最终输出电流。 */
+  /* 拨弹目标与反馈均为电机转子 RPM；角度仍沿用原编码器换算。 */
   fp32 trigger_speed_set;
   fp32 speed;
   fp32 speed_set;
@@ -142,12 +148,12 @@ typedef struct
   uint16_t press_r_time;
   uint16_t rc_s_time;
 
-  /* 拨弹周期、三发余量、堵转反转和超时保护。 */
+  /* 三发余量和堵转反转状态；旧超时字段仅为接口兼容而保留。 */
   uint16_t block_time;
   uint16_t reverse_time;
-  uint16_t trigger_time;
+  uint16_t trigger_time;   /* 已停用的超时计时器，模块内保持为0。 */
   uint8_t burst_remaining;
-  bool_t trigger_timeout;
+  bool_t trigger_timeout; /* 已停用的超时标志，模块内不再置位。 */
   bool_t trigger_active;
   bool_t reverse_active;
   bool_t move_flag;

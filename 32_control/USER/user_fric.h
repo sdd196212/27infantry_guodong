@@ -15,13 +15,6 @@
 #define FRIC_ONCE	0.1f
 
 
-#define FRIC_SPEED_MAX 	2.7f
-#define FRIC_SPEED_MIN 	2.5f
-
-//单个摩擦电机最大速度
-#define MAX_FRIC_SPEED 3.0f
-
-
 extern void fric_off(void);
 extern void fric1_on(uint16_t cmd);
 extern void fric2_on(uint16_t cmd);

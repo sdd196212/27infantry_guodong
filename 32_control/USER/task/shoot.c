@@ -39,7 +39,7 @@ static void trigger_motor_turn_back(void);
 void shoot_init(void)
 {
   static const fp32 trigger_pid[3] = {
-      TRIGGER_ANGLE_PID_KP, TRIGGER_ANGLE_PID_KI, TRIGGER_ANGLE_PID_KD};
+      TRIGGER_SPEED_PID_KP, TRIGGER_SPEED_PID_KI, TRIGGER_SPEED_PID_KD};
   static const fp32 right_friction_pid[3] = {
       FRICTION_MOTOR_RIGHT_SPEED_PID_KP, FRICTION_MOTOR_RIGHT_SPEED_PID_KI,
       FRICTION_MOTOR_RIGHT_SPEED_PID_KD};
@@ -61,8 +61,6 @@ void shoot_init(void)
            FRICTION_MOTOR_RIGHT_SPEED_PID_MAX_OUT, FRICTION_MOTOR_RIGHT_SPEED_PID_MAX_IOUT);
   PID_init(&shoot_control.fric_motor_pid[1], PID_POSITION, left_friction_pid,
            FRICTION_MOTOR_LEFT_SPEED_PID_MAX_OUT, FRICTION_MOTOR_LEFT_SPEED_PID_MAX_IOUT);
-  shoot_control.fric_speed_max[0] = shoot_control.fric_speed_max[1] = FRIC_SPEED_MAX;
-  shoot_control.fric_speed_min[0] = shoot_control.fric_speed_min[1] = FRIC_SPEED_MAX;
 
   last_keys = shoot_control.shoot_rc->key.v;
   last_right_switch = shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL];
@@ -92,7 +90,7 @@ int16_t shoot_control_loop(void)
     shoot_trigger_update();
   }
 
-  /* 先更新发弹状态，确保超时在本周期立即切换到制动输出。 */
+  /* 根据本周期完成仲裁和更新后的状态生成电流输出。 */
   if (shoot_control.shoot_state == SHOOT_STATE_POWERLESS)
   {
     /* 无力模式不调用速度 PID，避免电机仍得到制动电流。 */
@@ -116,8 +114,8 @@ int16_t shoot_control_loop(void)
   else
   {
     /* 锁定摩擦轮方向：右轮正转，左轮反转。 */
-    shoot_control.motor_fric[0].speed_set = shoot_control.fric_speed_max[0];
-    shoot_control.motor_fric[1].speed_set = -shoot_control.fric_speed_max[1];
+    shoot_control.motor_fric[0].speed_set = FRIC_SPEED_RPM;
+    shoot_control.motor_fric[1].speed_set = -FRIC_SPEED_RPM;
   }
   Friction_Control_Loop(&shoot_control);
 
@@ -142,27 +140,11 @@ int16_t shoot_control_loop(void)
 /**
  * @brief 两个摩擦轮速度闭环。
  * @param control 射击控制器。
- * @note speed_set 的符号直接表达电机方向，调用者负责先设置目标速度。
+ * @note 反馈和目标均为 RPM；目标符号表达方向，调用者负责设置固定转速或零速。
  */
 void Friction_Control_Loop(shoot_control_t *control)
 {
   uint8_t i;
-  fp32 max_speed = 0.0f;
-  fp32 scale;
-  /* 保护目标速度，避免配置值超过电机允许范围。 */
-  for (i = 0; i < 2; i++)
-  {
-    if (fabs(control->motor_fric[i].speed_set) > max_speed)
-    {
-      max_speed = fabs(control->motor_fric[i].speed_set);
-    }
-  }
-  if (max_speed > MAX_FRIC_SPEED)
-  {
-    scale = MAX_FRIC_SPEED / max_speed;
-    control->motor_fric[0].speed_set *= scale;
-    control->motor_fric[1].speed_set *= scale;
-  }
   for (i = 0; i < 2; i++)
   {
     /* 停止模式每周期清除积分，防止残余积分产生持续电流。 */
@@ -310,23 +292,8 @@ static void shoot_trigger_update(void)
     return;
   }
 
-  shoot_control.trigger_time += SHOOT_CONTROL_TIME;
-  if (shoot_control.trigger_time >= SHOOT_TRIGGER_TIMEOUT)
-  {
-    if (debug)
-    {
-      /* 状态3是人工调试连发，不因单发开关超时而退出状态3。 */
-      shoot_control.trigger_time = 0;
-    }
-    else
-    {
-      /* 状态2发生开关故障时停止拨弹，等待新的 Q 指令重新启动。 */
-      shoot_enter_state(SHOOT_STATE_STOP);
-      shoot_control.trigger_timeout = 1;
-      return;
-    }
-  }
-
+  /* 不按等待时间退出状态2/3。单发、三发仍等待有效开关周期完成计数；
+   * 堵转期间继续自动反转，主状态切换由指令仲裁负责。 */
   was_reversing = shoot_control.reverse_active;
   trigger_motor_turn_back();
   shoot_control.shoot_mode = shoot_control.fire_mode == SHOOT_FIRE_CONTINUOUS
@@ -379,7 +346,7 @@ static void trigger_motor_turn_back(void)
       PID_clear(&shoot_control.trigger_motor_pid);
     }
   }
-  else if (fabs(shoot_control.speed) < BLOCK_TRIGGER_SPEED)
+  else if (fabs(shoot_control.speed) < BLOCK_TRIGGER_SPEED_RPM)
   {
     shoot_control.block_time += SHOOT_CONTROL_TIME;
     if (shoot_control.block_time >= BLOCK_TIME)
@@ -395,7 +362,8 @@ static void trigger_motor_turn_back(void)
   }
 
   /* 正常拨弹保持负方向，堵转恢复阶段临时改为正方向。 */
-  shoot_control.trigger_speed_set = shoot_control.reverse_active ? -TRIGGER_SPEED : TRIGGER_SPEED;
+  shoot_control.trigger_speed_set = shoot_control.reverse_active
+      ? -TRIGGER_SPEED_RPM : TRIGGER_SPEED_RPM;
 }
 
 /**
@@ -438,12 +406,13 @@ static void shoot_feedback_update(void)
   const bool_t raw_key = BUTTON_TRIGGER_STATE;
   int32_t ecd_delta = (int32_t)trigger->ecd - last_trigger_ecd;
   last_trigger_ecd = trigger->ecd;
-  /* 读取三个电机反馈，并更新拨弹编码器累计圈数。 */
-  shoot_control.speed = trigger->speed_rpm * MOTOR_RPM_TO_SPEED;
+  /* 直接使用 CAN 的有符号转子 RPM，反馈和目标采用相同单位。 */
+  shoot_control.speed = trigger->speed_rpm;
   shoot_control.motor_fric[0].speed =
-      shoot_control.motor_fric[0].fric_motor_measure->speed_rpm * M3508_MOTOR_RPM_TO_VECTOR;
+      shoot_control.motor_fric[0].fric_motor_measure->speed_rpm;
   shoot_control.motor_fric[1].speed =
-      shoot_control.motor_fric[1].fric_motor_measure->speed_rpm * M3508_MOTOR_RPM_TO_VECTOR;
+      shoot_control.motor_fric[1].fric_motor_measure->speed_rpm;
+  /* 编码器角度仅用于诊断，保持原有累计圈数和换算方式。 */
   if (ecd_delta > HALF_ECD_RANGE)
   {
     shoot_control.ecd_count--;

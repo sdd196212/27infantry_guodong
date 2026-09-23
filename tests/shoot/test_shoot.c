@@ -166,11 +166,30 @@ static void test_reverse_does_not_count_round(void) {
   }
   motor_feedback(0x207,0);step(1);expect_trigger_idle();
 }
-static void test_switch_timeout(void) {
-  keyboard_mode();rc.mouse.press_l=1;step(1);rc.mouse.press_l=0;
-  step(3050);expect_zero(); /* Never-loaded switch must not run forever. */
-  rc.key.v=SHOOT_ON_KEYBOARD;step(1);expect_trigger_idle();
-  switch_level(0,3);rc.mouse.press_l=1;step(1);rc.mouse.press_l=0;step(3050);expect_zero();
+static void test_pending_shots_wait_for_switch_without_timeout(void) {
+  unsigned burst,loaded,i;
+  /* 单发/三发在开关一直按下或一直松开时，等待实际完成事件，不按时间退出。 */
+  for(burst=0;burst<2;burst++) {
+    for(loaded=0;loaded<2;loaded++) {
+      keyboard_mode();motor_feedback(0x207,-500);
+      if(loaded) switch_level(0,3);
+      if(burst) rc.mouse.press_r=1; else rc.mouse.press_l=1;
+      step(1);rc.mouse.press_l=rc.mouse.press_r=0;
+      step(3050);
+      CHECK(shoot_control.shoot_state==SHOOT_STATE_KEY_MOUSE);
+      CHECK(shoot_control.trigger_active && output[2]<0);
+      CHECK(shoot_control.burst_remaining==(burst?3:1));
+      step(67000); /* 跨过旧 uint16_t 计时范围，也不能自动停机或扣减余量。 */
+      CHECK(shoot_control.shoot_state==SHOOT_STATE_KEY_MOUSE);
+      CHECK(shoot_control.trigger_active && output[0]>0 && output[1]<0 && output[2]<0);
+      CHECK(!shoot_control.trigger_timeout);
+      CHECK(shoot_control.burst_remaining==(burst?3:1));
+      for(i=0;i<(burst?3U:1U);i++) {
+        switch_level(0,3);switch_level(1,3);
+      }
+      motor_feedback(0x207,0);step(1);expect_trigger_idle();
+    }
+  }
 }
 static void test_remote_loss(void) {
   keyboard_mode();rc.mouse.press_l=1;step(110);error_list[DBUS_TOE].error_exist=1;
@@ -194,7 +213,7 @@ static void test_detection_startup(void) {
   }
 }
 /* These cases catch start edges leaking through mode boundaries, stale mouse
- * levels, per-session (instead of per-round) timeouts and reverse miscounts. */
+ * levels, unintended automatic stops and reverse miscounts. */
 static void test_invalid_switch_and_restore_edge(void) {
   keyboard_mode();rc.rc.s[SHOOT_RC_MODE_CHANNEL]=0;step(1);expect_zero();
   CHECK(shoot_control.shoot_state==SHOOT_STATE_POWERLESS);
@@ -234,15 +253,15 @@ static void test_debug_keeps_running_across_rounds(void) {
     CHECK(shoot_control.trigger_speed_set<0);
   }
 }
-static void test_debug_does_not_exit_on_cycle_timeout(void) {
+static void test_debug_keeps_running_without_switch_events(void) {
   reset_shoot();step(1);rc.rc.s[SHOOT_RC_DEBUG_CHANNEL]=RC_SW_UP;step(1);
   motor_feedback(0x207,-1000);
-  step(SHOOT_TRIGGER_TIMEOUT + 20);
+  step(70000);
   CHECK(shoot_control.shoot_state==SHOOT_STATE_DEBUG);
   CHECK(shoot_control.trigger_active);
   CHECK(shoot_control.trigger_speed_set<0);
 }
-static void test_continuous_timeout_is_per_round(void) {
+static void test_continuous_keeps_running_across_rounds(void) {
   unsigned i;
   keyboard_mode();rc.mouse.press_l=1;step(110);motor_feedback(0x207,-500);
   for(i=0;i<7;i++) {
@@ -253,15 +272,33 @@ static void test_continuous_timeout_is_per_round(void) {
   rc.mouse.press_l=0;step(1);switch_level(0,3);switch_level(1,3);
   CHECK(shoot_control.trigger_speed_set==0);
 }
-static void test_timeout_brakes_same_cycle_and_latches(void) {
-  keyboard_mode();rc.mouse.press_l=1;step(1);rc.mouse.press_l=0;
-  motor_feedback(0x205,1000);motor_feedback(0x206,-1000);motor_feedback(0x207,-500);
-  step(2999);
+static void test_long_continuous_run_stops_on_new_command(void) {
+  keyboard_mode();rc.mouse.press_l=1;step(110);motor_feedback(0x207,-500);
+  step(70000);
+  CHECK(shoot_control.shoot_state==SHOOT_STATE_KEY_MOUSE);
+  CHECK(shoot_control.trigger_active && output[2]<0);
+  CHECK(output[0]>0 && output[1]<0);
+  motor_feedback(0x205,1000);motor_feedback(0x206,-1000);
+  rc.key.v=SHOOT_OFF_KEYBOARD;step(1);
   CHECK(shoot_control.shoot_state==SHOOT_STATE_STOP);
-  CHECK(shoot_control.trigger_timeout);
   CHECK(output[0]<0 && output[1]>0 && output[2]>0);
-  step(5);CHECK(shoot_control.trigger_timeout);
-  rc.key.v=SHOOT_ON_KEYBOARD;step(1);CHECK(!shoot_control.trigger_timeout);
+  CHECK(!shoot_control.trigger_active && !shoot_control.trigger_timeout);
+}
+static void test_long_stall_keeps_reverse_recovery_and_remote_stop(void) {
+  unsigned i;
+  int saw_forward=0,saw_reverse=0;
+  keyboard_mode();rc.mouse.press_l=1;step(1);rc.mouse.press_l=0;
+  step(70000);
+  CHECK(shoot_control.shoot_state==SHOOT_STATE_KEY_MOUSE);
+  CHECK(shoot_control.burst_remaining==1 && shoot_control.trigger_active);
+  for(i=0;i<1400;i++) {
+    step(1);
+    if(shoot_control.reverse_active && output[2]>0) saw_reverse=1;
+    if(!shoot_control.reverse_active && output[2]<0) saw_forward=1;
+  }
+  CHECK(saw_forward && saw_reverse);
+  error_list[DBUS_TOE].error_exist=1;step(1);expect_zero();
+  CHECK(shoot_control.shoot_state==SHOOT_STATE_POWERLESS);
 }
 static void test_stop_clears_drive_integral_immediately(void) {
   keyboard_mode();rc.mouse.press_l=1;step(500);
@@ -290,16 +327,70 @@ static void test_reinit_clears_pending_burst(void) {
   CHECK(shoot_control.burst_remaining==0 && shoot_control.reverse_time==0);
   CHECK(shoot_control.trigger_speed_set==0 && shoot_control.given_current==0);
 }
+/* 与改用 RPM 前的闭环结果比较，避免只改单位却放大 PID 输出。 */
+static void test_rpm_feedback_targets_and_current_equivalence(void) {
+  const fp32 old_fric_gains[3]={15000.0f,10.0f,0.0f};
+  const fp32 old_trigger_gains[3]={800.0f,0.5f,1.0f};
+  const fp32 old_fric_scale=0.0004158097489034945f;
+  const fp32 old_trigger_scale=0.002908882086657216f;
+  pid_type_def reference[3];
+  unsigned i,j;
+  int16_t rpm[3];
+  reset_shoot();step(1);
+  PID_init(&reference[0],PID_POSITION,old_fric_gains,16000.0f,2000.0f);
+  PID_init(&reference[1],PID_POSITION,old_fric_gains,16000.0f,2000.0f);
+  PID_init(&reference[2],PID_POSITION,old_trigger_gains,10000.0f,9000.0f);
+  rc.rc.s[SHOOT_RC_DEBUG_CHANNEL]=RC_SW_UP;
+  for(i=0;i<80;i++) {
+    rpm[0]=(int16_t)(6000+20*i);
+    rpm[1]=(int16_t)(-6200-10*i);
+    rpm[2]=(int16_t)(-1100-8*i);
+    if(i<5)rpm[0]=rpm[1]=rpm[2]=0; /* 启动饱和，随后接近目标并跨越零误差。 */
+    for(j=0;j<3;j++)motor_feedback(0x205+j,rpm[j]);
+    step(1);
+    CHECK(shoot_control.motor_fric[0].speed==(fp32)rpm[0]);
+    CHECK(shoot_control.motor_fric[1].speed==(fp32)rpm[1]);
+    CHECK(shoot_control.speed==(fp32)rpm[2]);
+    CHECK(fabs(shoot_control.motor_fric[0].speed_set-6493.35425f)<0.01f);
+    CHECK(fabs(shoot_control.motor_fric[1].speed_set+6493.35425f)<0.01f);
+    CHECK(fabs(shoot_control.trigger_speed_set+1375.09871f)<0.01f);
+    PID_calc(&reference[0],rpm[0]*old_fric_scale,2.7f);
+    PID_calc(&reference[1],rpm[1]*old_fric_scale,-2.7f);
+    PID_calc(&reference[2],rpm[2]*old_trigger_scale,-4.0f);
+    for(j=0;j<3;j++)CHECK(abs(output[j]-(int16_t)reference[j].out)<=1);
+  }
+  /* E 停止后仍以原来的电流强度制动。 */
+  motor_feedback(0x205,1000);motor_feedback(0x206,-1000);motor_feedback(0x207,-500);
+  rc.key.v=SHOOT_OFF_KEYBOARD;step(1);
+  for(j=0;j<3;j++)PID_clear(&reference[j]);
+  PID_calc(&reference[0],1000*old_fric_scale,0);
+  PID_calc(&reference[1],-1000*old_fric_scale,0);
+  PID_calc(&reference[2],-500*old_trigger_scale,0);
+  for(j=0;j<3;j++)CHECK(abs(output[j]-(int16_t)reference[j].out)<=1);
+}
+static void test_rpm_stall_boundary_and_reverse_target(void) {
+  keyboard_mode();motor_feedback(0x207,-344);rc.mouse.press_l=1;
+  step(BLOCK_TIME+10);
+  CHECK(!shoot_control.reverse_active && shoot_control.block_time==0);
+  motor_feedback(0x207,-343);step(BLOCK_TIME-1);
+  CHECK(!shoot_control.reverse_active);
+  step(1);CHECK(shoot_control.reverse_active);
+  CHECK(fabs(shoot_control.trigger_speed_set-1375.09871f)<0.01f);
+  step(REVERSE_TIME);CHECK(!shoot_control.reverse_active);
+  CHECK(fabs(shoot_control.trigger_speed_set+1375.09871f)<0.01f);
+}
 int main(void) {
+  test_rpm_feedback_targets_and_current_equivalence();test_rpm_stall_boundary_and_reverse_target();
   test_powerless_and_restore();test_stop_brakes_all_three();test_command_priority_and_debug_toggle();
   test_single_switch_cycle();test_three_rounds_and_right_hold();test_left_hold_and_release();
   test_stop_cancels_pending_burst_and_held_mouse();test_reverse_does_not_count_round();
-  test_switch_timeout();test_remote_loss();test_detection_startup();
+  test_pending_shots_wait_for_switch_without_timeout();test_remote_loss();test_detection_startup();
   test_invalid_switch_and_restore_edge();test_held_left_on_entry();
   test_right_switch_baseline_and_q_persistence();
-  test_debug_keeps_running_across_rounds();test_debug_does_not_exit_on_cycle_timeout();
-  test_continuous_timeout_is_per_round();
-  test_timeout_brakes_same_cycle_and_latches();test_stop_clears_drive_integral_immediately();
+  test_debug_keeps_running_across_rounds();test_debug_keeps_running_without_switch_events();
+  test_continuous_keeps_running_across_rounds();
+  test_long_continuous_run_stops_on_new_command();test_long_stall_keeps_reverse_recovery_and_remote_stop();
+  test_stop_clears_drive_integral_immediately();
   test_reverse_feedback_cannot_consume_round();test_busy_burst_does_not_queue_left_hold();
   test_reinit_clears_pending_burst();
   printf("Shoot state machine tests: %u failure(s)\n",failures);return failures?1:0;
