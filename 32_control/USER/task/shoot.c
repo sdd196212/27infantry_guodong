@@ -134,6 +134,12 @@ int16_t shoot_control_loop(void)
   CAN_cmd_Friction(shoot_control.motor_fric[0].give_current,
                    shoot_control.motor_fric[1].give_current,
                    shoot_control.given_current, 0);
+
+
+  printf("%f,%f,%f,%f\n",shoot_control.motor_fric[0].speed_set, shoot_control.motor_fric[0].fric_motor_measure->speed_rpm,
+                         shoot_control.trigger_speed_set,       shoot_control.shoot_motor_measure->speed_rpm);  
+
+
   return shoot_control.given_current;
 }
 

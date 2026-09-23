@@ -159,6 +159,7 @@ static int16_t yaw_can_set_current = 0, pitch_can_set_current = 0;
  * @param[in]      pvParameters: 空
  * @retval         none
  */
+
 void gimbal_task(void const *pvParameters)
 {
   // 等待陀螺仪任务更新陀螺仪数据
@@ -231,8 +232,10 @@ void gimbal_task(void const *pvParameters)
       }
 		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.motor_gyro,gimbal_control.gimbal_pitch_motor.motor_gyro_set);                                                                                                                      
 		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.relative_angle,gimbal_control.gimbal_pitch_motor.relative_angle_set);    
-		printf("%f,%f\n",gimbal_control.gimbal_yaw_motor.relative_angle,gimbal_control.gimbal_yaw_motor.relative_angle_set);    
+		//printf("%f,%f\n",gimbal_control.gimbal_yaw_motor.relative_angle,gimbal_control.gimbal_yaw_motor.relative_angle_set);    
 		//printf("%f,%f\n",gimbal_control.gimbal_yaw_motor.motor_gyro,gimbal_control.gimbal_yaw_motor.motor_gyro_set);
+    // printf("%f,%f,%f,%f\n",shoot_control.motor_fric[0].speed_set, shoot_control.motor_fric[0].fric_motor_measure->speed_rpm,
+    //                      shoot_control.trigger_speed_set,       shoot_control.shoot_motor_measure->speed_rpm);  
     }
 
 #if GIMBAL_TEST_MODE

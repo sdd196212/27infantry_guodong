@@ -27,7 +27,17 @@ Project File Date:  03/24/2026
 <h2>Output:</h2>
 *** Using Compiler 'V5.06 update 7 (build 960)', folder: 'D:\keil\ARM\ARMCC\Bin'
 Build target 'U_RM_CM'
-"U_RM_CM\U_RM_CM.axf" - 0 Error(s), 0 Warning(s).
+compiling shoot.c...
+compiling gimbal_task.c...
+..\USER\task\gimbal_task.c(237): warning:  #181-D: argument is incompatible with corresponding format string conversion
+      printf("%f,%f,%f,%f\n",shoot_control.motor_fric[0].speed_set, shoot_control.motor_fric[0].fric_motor_measure->speed_rpm,
+..\USER\task\gimbal_task.c(238): warning:  #181-D: argument is incompatible with corresponding format string conversion
+                           shoot_control.trigger_speed_set,       shoot_control.shoot_motor_measure->speed_rpm);  
+..\USER\task\gimbal_task.c: 2 warnings, 0 errors
+linking...
+Program Size: Code=83972 RO-data=3104 RW-data=1048 ZI-data=45544  
+FromELF: creating hex file...
+"U_RM_CM\U_RM_CM.axf" - 0 Error(s), 2 Warning(s).
 
 <h2>Software Packages used:</h2>
 
