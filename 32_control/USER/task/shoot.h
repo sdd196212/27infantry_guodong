@@ -13,8 +13,9 @@
 #include "remote.h"
 #include "user_lib.h"
 
-/* 输入与控制周期。右拨杆为 s[1]，左拨杆为 s[0]。 */
-#define SHOOT_RC_MODE_CHANNEL 1
+/* 输入与控制周期：物理右拨杆为 s[0]，物理左拨杆为 s[1]。 */
+#define SHOOT_RC_MODE_CHANNEL 0
+#define SHOOT_RC_DEBUG_CHANNEL 1
 #define SHOOT_CONTROL_TIME GIMBAL_CONTROL_TIME
 #define SHOOT_ON_KEYBOARD KEY_PRESSED_OFFSET_Q
 #define SHOOT_OFF_KEYBOARD KEY_PRESSED_OFFSET_E
@@ -85,7 +86,7 @@ typedef enum
   SHOOT_STATE_POWERLESS = 0, /* 三个电机零电流。 */
   SHOOT_STATE_STOP = 1,      /* 三个电机零速闭环制动。 */
   SHOOT_STATE_KEY_MOUSE = 2, /* Q 开启，鼠标控制发弹。 */
-  SHOOT_STATE_DEBUG = 3,     /* 左拨杆上档，持续运行。 */
+  SHOOT_STATE_DEBUG = 3,     /* 物理左拨杆上档，持续运行。 */
 } shoot_state_e;
 
 /* 键鼠模式的发弹子状态。 */

@@ -17,7 +17,10 @@ shoot_control_t shoot_control;
 /* 输入边沿和微动开关消抖使用的跨周期数据。 */
 static uint16_t last_keys;
 static uint16_t last_trigger_ecd;
+static uint8_t last_right_switch;
 static uint8_t last_left_switch;
+/* 左拨杆每次上档沿翻转一次：0->状态3，1->状态1。 */
+static bool_t debug_toggle;
 /* 防止切换模式时已经按住的鼠标键被误识别为新指令。 */
 static bool_t left_mouse_ready;
 static bool_t right_mouse_ready;
@@ -62,8 +65,10 @@ void shoot_init(void)
   shoot_control.fric_speed_min[0] = shoot_control.fric_speed_min[1] = FRIC_SPEED_MAX;
 
   last_keys = shoot_control.shoot_rc->key.v;
-  last_left_switch = shoot_control.shoot_rc->rc.s[0];
+  last_right_switch = shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL];
+  last_left_switch = shoot_control.shoot_rc->rc.s[SHOOT_RC_DEBUG_CHANNEL];
   last_trigger_ecd = shoot_control.shoot_motor_measure->ecd;
+  debug_toggle = 0;
   /* 初始化为“未释放”，要求模式切换后先释放鼠标再接受按下沿。 */
   left_mouse_ready = right_mouse_ready = 0;
   shoot_control.switch_raw = BUTTON_TRIGGER_STATE;
@@ -178,40 +183,54 @@ void Friction_Control_Loop(shoot_control_t *control)
 static void shoot_command_update(void)
 {
   const uint8_t right_switch = shoot_control.shoot_rc->rc.s[SHOOT_RC_MODE_CHANNEL];
-  const uint8_t left_switch = shoot_control.shoot_rc->rc.s[0];
+  const uint8_t left_switch = shoot_control.shoot_rc->rc.s[SHOOT_RC_DEBUG_CHANNEL];
   const uint16_t keys = shoot_control.shoot_rc->key.v;
+  const bool_t right_switch_edge = right_switch != last_right_switch;
   const bool_t q_edge = (keys & SHOOT_ON_KEYBOARD) && !(last_keys & SHOOT_ON_KEYBOARD);
+  const bool_t e_pressed = (keys & SHOOT_OFF_KEYBOARD) != 0;
   const bool_t left_up_edge = switch_is_up(left_switch) && !switch_is_up(last_left_switch);
 
   /* 先保存边沿基准，即使当前被安全状态拦截，也不能在恢复后重放旧指令。 */
   last_keys = keys;
+  last_right_switch = right_switch;
   last_left_switch = left_switch;
-  /* 失联、右拨杆下档或非法值都直接进入最高优先级的无力模式。 */
+
+  /* 失联、右拨杆下档或非法值始终进入最高优先级的无力模式。 */
   if (toe_is_error(DBUS_TOE) ||
       (!switch_is_up(right_switch) && !switch_is_mid(right_switch)))
   {
     shoot_enter_state(SHOOT_STATE_POWERLESS);
     return;
   }
+
+  /* 右拨杆离开下档时产生一次新的停止指令。之后保持中/上档不会
+   * 覆盖 Q 进入的状态 2，只有新的拨杆动作或键盘指令才会改变状态。 */
   if (shoot_control.shoot_state == SHOOT_STATE_POWERLESS)
   {
     shoot_enter_state(SHOOT_STATE_STOP);
-    return;
   }
 
-  /* 同一周期的命令优先级：E/停止 > Q/键鼠 > 左杆/调试。 */
-  if ((keys & SHOOT_OFF_KEYBOARD) ||
-      (left_up_edge && shoot_control.shoot_state == SHOOT_STATE_DEBUG))
+  /*
+   * 有效指令按采样顺序更新状态，后执行的指令覆盖先执行的指令：
+   *   右拨杆动作 -> E -> Q -> 左拨杆上档沿。
+   * 同一控制周期无法区分真实先后，因此使用这个固定顺序作为并发时的规则。
+   */
+  if (right_switch_edge && shoot_control.shoot_state != SHOOT_STATE_POWERLESS)
   {
     shoot_enter_state(SHOOT_STATE_STOP);
   }
-  else if (q_edge)
+  if (e_pressed)
+  {
+    shoot_enter_state(SHOOT_STATE_STOP);
+  }
+  if (q_edge)
   {
     shoot_enter_state(SHOOT_STATE_KEY_MOUSE);
   }
-  else if (left_up_edge && shoot_control.shoot_state == SHOOT_STATE_STOP)
+  if (left_up_edge)
   {
-    shoot_enter_state(SHOOT_STATE_DEBUG);
+    debug_toggle = !debug_toggle;
+    shoot_enter_state(debug_toggle ? SHOOT_STATE_DEBUG : SHOOT_STATE_STOP);
   }
 }
 
@@ -294,9 +313,18 @@ static void shoot_trigger_update(void)
   shoot_control.trigger_time += SHOOT_CONTROL_TIME;
   if (shoot_control.trigger_time >= SHOOT_TRIGGER_TIMEOUT)
   {
-    shoot_enter_state(SHOOT_STATE_STOP);
-    shoot_control.trigger_timeout = 1;
-    return;
+    if (debug)
+    {
+      /* 状态3是人工调试连发，不因单发开关超时而退出状态3。 */
+      shoot_control.trigger_time = 0;
+    }
+    else
+    {
+      /* 状态2发生开关故障时停止拨弹，等待新的 Q 指令重新启动。 */
+      shoot_enter_state(SHOOT_STATE_STOP);
+      shoot_control.trigger_timeout = 1;
+      return;
+    }
   }
 
   was_reversing = shoot_control.reverse_active;
