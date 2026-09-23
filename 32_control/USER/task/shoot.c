@@ -84,6 +84,9 @@ int16_t shoot_control_loop(void)
   shoot_feedback_update();
   shoot_command_update();
 
+  printf("%f,%f,%f,%f\n",shoot_control.motor_fric[0].speed_set, (fp32)shoot_control.motor_fric[0].fric_motor_measure->speed_rpm,
+                         shoot_control.trigger_speed_set,       (fp32)shoot_control.shoot_motor_measure->speed_rpm);  
+
   if (shoot_control.shoot_state == SHOOT_STATE_KEY_MOUSE ||
       shoot_control.shoot_state == SHOOT_STATE_DEBUG)
   {
@@ -136,8 +139,7 @@ int16_t shoot_control_loop(void)
                    shoot_control.given_current, 0);
 
 
-  printf("%f,%f,%f,%f\n",shoot_control.motor_fric[0].speed_set, shoot_control.motor_fric[0].fric_motor_measure->speed_rpm,
-                         shoot_control.trigger_speed_set,       shoot_control.shoot_motor_measure->speed_rpm);  
+  
 
 
   return shoot_control.given_current;
