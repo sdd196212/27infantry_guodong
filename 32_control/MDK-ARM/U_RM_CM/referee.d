@@ -51,3 +51,15 @@ u_rm_cm\referee.o: ..\USER\task\struct_typedef.h
 u_rm_cm\referee.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
 u_rm_cm\referee.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
 u_rm_cm\referee.o: ../USER/algorithm/CRC8_CRC16.h
+u_rm_cm\referee.o: ../USER/ui/ui_app.h
+u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
+u_rm_cm\referee.o: ../Inc/FreeRTOSConfig.h
+u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
+u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h
+u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/deprecated_definitions.h
+u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F/portmacro.h
+u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/mpu_wrappers.h
+u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/task.h
+u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/list.h
+u_rm_cm\referee.o: D:\keil\ARM\ARMCC\Bin\..\include\float.h
+u_rm_cm\referee.o: D:\keil\ARM\ARMCC\Bin\..\include\math.h

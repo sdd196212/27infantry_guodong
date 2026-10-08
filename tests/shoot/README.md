@@ -8,6 +8,8 @@ Coverage: four-state transitions; Q/E and mouse edge handling; single, three-rou
 
 2026-09-23 RPM cleanup: targets and CAN feedback now use motor rotor RPM (before any gearbox). Fixed targets are +6493.354/-6493.354 RPM for the friction wheels and -1375.099 RPM for the feeder; recovery reverses the feeder target. Regression tests compare CAN currents against the original scaled-unit PID over startup saturation, changing feedback, and STOP braking (at most one current-command count difference). Stall boundary tests check 343/344 RPM and the original 700/600 ms recovery timing. Redundant speed bounds/scaling are removed; PID current limits remain.
 
+Burst speed update: `TRIGGER_BURST_SPEED_RPM` sets three-round forward feeding to -3000 RPM. Normal feeding/debug use `TRIGGER_SPEED_RPM`; recovery always uses its opposite, then restores the burst target. Tests cover three switch cycles, recovery and subsequent single/continuous/debug speeds. RPM equivalence tests use the current configured gains and targets so deliberate tuning does not invalidate the unit-conversion regression.
+
 From the repository root in PowerShell:
 
 ```powershell

@@ -157,12 +157,12 @@ void MX_FREERTOS_Init(void) {
   detect_handle = osThreadCreate(osThread(DETECT), NULL);
 
   //����ϵͳ
-  // osThreadDef(referee, referee_usart_task, osPriorityNormal, 0, 256);
-  // referee_task_handle = osThreadCreate(osThread(referee), NULL);
+  osThreadDef(referee, referee_usart_task, osPriorityNormal, 0, 512);
+  referee_task_handle = osThreadCreate(osThread(referee), NULL);
 
   //����UI��������
-//   osThreadDef(draw, draw_UI_task, osPriorityNormal, 0, 256);
-//   draw_handle = osThreadCreate(osThread(draw), NULL);
+  osThreadDef(draw, draw_UI_task, osPriorityBelowNormal, 0, 512);
+  draw_handle = osThreadCreate(osThread(draw), NULL);
 
 //  //��Դ�����ͼ����Դ�ٷֱ�?
 //  osThreadDef(BATTERY_VOLTAGE, battery_voltage_task, osPriorityNormal, 0, 128);

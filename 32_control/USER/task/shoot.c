@@ -369,9 +369,19 @@ static void trigger_motor_turn_back(void)
     shoot_control.block_time = 0;
   }
 
-  /* 正常拨弹保持负方向，堵转恢复阶段临时改为正方向。 */
-  shoot_control.trigger_speed_set = shoot_control.reverse_active
-      ? -TRIGGER_SPEED_RPM : TRIGGER_SPEED_RPM;
+  /* 三连发使用独立的较快转速；堵转反转沿用普通拨弹反向速度。 */
+  if (shoot_control.reverse_active)
+  {
+    shoot_control.trigger_speed_set = -TRIGGER_SPEED_RPM;
+  }
+  else if (shoot_control.fire_mode == SHOOT_FIRE_BURST)
+  {
+    shoot_control.trigger_speed_set = TRIGGER_BURST_SPEED_RPM;
+  }
+  else
+  {
+    shoot_control.trigger_speed_set = TRIGGER_SPEED_RPM;
+  }
 }
 
 /**

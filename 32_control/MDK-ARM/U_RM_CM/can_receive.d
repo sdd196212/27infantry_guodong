@@ -104,8 +104,6 @@ u_rm_cm\can_receive.o: ../USER/task/servo_task.h
 u_rm_cm\can_receive.o: ../USER/task/shoot.h
 u_rm_cm\can_receive.o: ../USER/task/referee_task.h
 u_rm_cm\can_receive.o: ../USER/task/user_draw.h
-u_rm_cm\can_receive.o: ../USER/task/referee.h
-u_rm_cm\can_receive.o: ../USER/task/protocol.h
 u_rm_cm\can_receive.o: ../USER/APP/BMI088_driver.h
 u_rm_cm\can_receive.o: ../USER/APP/BMI088_Middleware.h
 u_rm_cm\can_receive.o: ../USER/APP/ist8310_driver.h

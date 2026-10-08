@@ -112,6 +112,10 @@
 "u_rm_cm\usbd_ctlreq.o"
 "u_rm_cm\usbd_ioreq.o"
 "u_rm_cm\usbd_cdc.o"
+"u_rm_cm\ui_g.o"
+"u_rm_cm\ui_interface.o"
+"u_rm_cm\ui_app.o"
+"u_rm_cm\ui_port.o"
 --library_type=microlib --strict --scatter "U_RM_CM\U_RM_CM.sct"
 --summary_stderr --info summarysizes --map --load_addr_map_info --xref --callgraph --symbols
 --info sizes --info totals --info unused --info veneers

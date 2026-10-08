@@ -104,8 +104,6 @@ u_rm_cm\chassis_power_control.o: ../USER/task/servo_task.h
 u_rm_cm\chassis_power_control.o: ../USER/task/shoot.h
 u_rm_cm\chassis_power_control.o: ../USER/task/referee_task.h
 u_rm_cm\chassis_power_control.o: ../USER/task/user_draw.h
-u_rm_cm\chassis_power_control.o: ../USER/task/referee.h
-u_rm_cm\chassis_power_control.o: ../USER/task/protocol.h
 u_rm_cm\chassis_power_control.o: ../USER/APP/BMI088_driver.h
 u_rm_cm\chassis_power_control.o: ../USER/APP/BMI088_Middleware.h
 u_rm_cm\chassis_power_control.o: ../USER/APP/ist8310_driver.h
@@ -117,3 +115,5 @@ u_rm_cm\chassis_power_control.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/AHRS.h
+u_rm_cm\chassis_power_control.o: ..\USER\task\referee.h
+u_rm_cm\chassis_power_control.o: ..\USER\task\protocol.h

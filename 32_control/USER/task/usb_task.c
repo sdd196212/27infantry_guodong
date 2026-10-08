@@ -9,6 +9,7 @@
  *
  */
 #include "usb_task.h"
+#include "referee.h"
 #include "user_c.h"
 
 
@@ -119,45 +120,7 @@ void usb_task(void const *argument)
 		usb_rxdata_printf();
 		cmd();
 	    auto_to_usart1();
-//		printf("hello");
-//		printf("%c",SET_OUTPUT_AUTO_HEDER);
-//   printf("%f,%f,%f\n",USB_RxAutoNode.x,USB_RxAutoNode.y,USB_RxAutoNode.z);
- //   printf("%f,%f,%f\n",INT_Yaw_angle,INT_TargetYaw,USB_RxDataNode.yaw);
-//		printf("%f,%f,%f\n",INT_Pitch_angle,INT_TargetPitch,USB_RxDataNode.pitch); 
-//		osDelay(1);
-//		usb_printf("%0.2f,%0.2f,%0.2f,%0.2f\r\n",shoot_control.motor_fric[1].speed,shoot_control.motor_fric[1].speed_set,shoot_control.motor_fric[0].speed,shoot_control.motor_fric[0].speed_set);
-		
-		
-//    osDelay(1000);
-//    usb_printf(
-//        "******************************\r\n\
-//voltage percentage:%d%% \r\n\
-//DBUS:%s\r\n\
-//chassis motor1:%s\r\n\
-//chassis motor2:%s\r\n\
-//chassis motor3:%s\r\n\
-//chassis motor4:%s\r\n\
-//yaw motor:%s\r\n\
-//pitch motor:%s\r\n\
-//trigger motor:%s\r\n\
-//gyro sensor:%s\r\n\
-//accel sensor:%s\r\n\
-//mag sensor:%s\r\n\
-//referee usart:%s\r\n\
-//******************************\r\n",
-//        get_battery_percentage(),
-//        status[error_list_usb_local[DBUS_TOE].error_exist],
-//        status[error_list_usb_local[CHASSIS_MOTOR1_TOE].error_exist],
-//        status[error_list_usb_local[CHASSIS_MOTOR2_TOE].error_exist],
-//        status[error_list_usb_local[CHASSIS_MOTOR3_TOE].error_exist],
-//        status[error_list_usb_local[CHASSIS_MOTOR4_TOE].error_exist],
-//        status[error_list_usb_local[YAW_GIMBAL_MOTOR_TOE].error_exist],
-//        status[error_list_usb_local[PITCH_GIMBAL_MOTOR_TOE].error_exist],
-//        status[error_list_usb_local[TRIGGER_MOTOR_TOE].error_exist],
-//        status[error_list_usb_local[BOARD_GYRO_TOE].error_exist],
-//        status[error_list_usb_local[BOARD_ACCEL_TOE].error_exist],
-//        status[error_list_usb_local[BOARD_MAG_TOE].error_exist],
-//        status[error_list_usb_local[REFEREE_TOE].error_exist]);
+
   }
 }
 

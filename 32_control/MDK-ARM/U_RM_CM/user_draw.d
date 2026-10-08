@@ -1,5 +1,4 @@
 u_rm_cm\user_draw.o: ..\USER\task\user_draw.c
-u_rm_cm\user_draw.o: ..\USER\task\user_draw.h
 u_rm_cm\user_draw.o: ../USER/user_c.h
 u_rm_cm\user_draw.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
 u_rm_cm\user_draw.o: D:\keil\ARM\ARMCC\Bin\..\include\stdarg.h
@@ -116,5 +115,6 @@ u_rm_cm\user_draw.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
 u_rm_cm\user_draw.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\user_draw.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\user_draw.o: ../USER/algorithm/AHRS.h
+u_rm_cm\user_draw.o: ../USER/ui/ui_app.h
 u_rm_cm\user_draw.o: ..\USER\task\referee.h
 u_rm_cm\user_draw.o: ..\USER\task\protocol.h

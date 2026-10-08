@@ -14,13 +14,13 @@ typedef enum
   RED_STANDARD_3 = 5,
   RED_AERIAL = 6,
   RED_SENTRY = 7,
-  BLUE_HERO = 11,
-  BLUE_ENGINEER = 12,
-  BLUE_STANDARD_1 = 13,
-  BLUE_STANDARD_2 = 14,
-  BLUE_STANDARD_3 = 15,
-  BLUE_AERIAL = 16,
-  BLUE_SENTRY = 17,
+  BLUE_HERO = 101,
+  BLUE_ENGINEER = 102,
+  BLUE_STANDARD_1 = 103,
+  BLUE_STANDARD_2 = 104,
+  BLUE_STANDARD_3 = 105,
+  BLUE_AERIAL = 106,
+  BLUE_SENTRY = 107,
 } robot_id_t;
 typedef enum
 {
@@ -94,6 +94,7 @@ typedef __packed struct // 0x0201
   uint16_t shooter_barrel_cooling_value;  // 冷却值/s
   uint16_t shooter_barrel_heat_limit; // 热量上限
   uint16_t chassis_power_limit;		// 机器人底盘功率上限
+  float bullet_speed_limit;           // 2026 V2.0.0：允许的初速度上限，m/s（非实测值）
   uint8_t power_management_gimbal_output : 1;		// 云台口电源输出情况(0:OFF,1:ON)
   uint8_t power_management_chassis_output : 1;	// 底盘口电源输出情况(0:OFF,1:ON)
   uint8_t power_management_shooter_output : 1;	// 发射口电源输出情况(0:OFF,1:ON)
@@ -101,13 +102,10 @@ typedef __packed struct // 0x0201
 
 typedef __packed struct // 0x0202
 {
-  uint16_t chassis_volt;			// 底盘输出电压(单位:mv)
-  uint16_t chassis_current;		// 底盘输出电流(单位:mA)
-  float chassis_power;				// 底盘功率(单位:W)
-  uint16_t chassis_power_buffer;		// 超过限制功率的缓冲能量(单位:J)
-  uint16_t shooter_heat0;			// 第一个17mm发射机构的枪口热量
-  uint16_t shooter_heat1;			// 第二个17mm发射机构的枪口热量
-	uint16_t shooter_42mm_heat;	// 42mm发射机构枪口热量
+  uint8_t reserved[8];                 // 2026：保留，禁止按旧版电压/电流/功率解读
+  uint16_t buffer_energy;              // 底盘缓冲能量，J；不是实时功率
+  uint16_t shooter_17mm_barrel_heat;    // 17mm 发射机构热量
+  uint16_t shooter_42mm_barrel_heat;    // 42mm 发射机构热量
 } ext_power_heat_data_t;
 
 typedef __packed struct // 0x0203
@@ -137,8 +135,9 @@ typedef __packed struct // 0x0206
 typedef __packed struct // 0x0207
 {
   uint8_t bullet_type;
-  uint8_t bullet_freq;
-  float bullet_speed;
+  uint8_t shooter_number;              // 1：17mm；2：保留；3：42mm
+  uint8_t launching_frequency;         // 发射频率，Hz
+  float initial_speed;                // 本次弹丸实测初速度，m/s
 } ext_shoot_data_t;
 typedef __packed struct
 {
@@ -174,6 +173,50 @@ typedef __packed struct
 extern void init_referee_struct_data(void);
 extern void referee_data_solve(uint8_t *frame);
 
+/* 由裁判任务串行调用；可分段输入，也可一次输入多帧，内部验证 CRC8/CRC16。 */
+void referee_receive_bytes(const uint8_t *data, uint16_t length);
+
+#define REFEREE_STATUS_MAX_AGE_MS 1000U
+#define REFEREE_HEAT_MAX_AGE_MS   500U
+
+/*
+ * 裁判遥测快照：所有数值及有效标志在同一临界区内读取。
+ * status_valid 对应 0x0201；heat_valid 对应 0x0202（包含缓冲能量）。
+ * shot_available 表示曾收到有效 0x0207，停射不会清零；用 shot_age_ms 判断时间。
+ * 从未收到时 age_ms 为 UINT32_MAX。切换机器人 ID 后热量和测速缓存清空。
+ * 2026 协议没有实时底盘功率：power_valid 恒为 0，chassis_power_w 为 NaN。
+ */
+typedef struct {
+  uint32_t now_ms;
+  uint32_t status_age_ms;
+  uint32_t heat_age_ms;
+  uint32_t shot_age_ms;
+  uint8_t robot_id;
+  uint8_t status_valid;
+  uint8_t heat_valid;
+  uint8_t shot_available;
+  uint8_t power_valid;
+  uint8_t bullet_type;
+  uint8_t shooter_number;
+  uint8_t launching_frequency_hz;
+  uint16_t chassis_power_limit_w;
+  uint16_t buffer_energy_j;
+  uint16_t heat_17mm;
+  uint16_t heat_42mm;
+  uint16_t heat_limit;
+  uint16_t cooling_per_second;
+  float speed_limit_mps;
+  float initial_speed_mps;
+  float chassis_power_w;
+} referee_telemetry_t;
+
+void referee_get_telemetry(referee_telemetry_t *telemetry);
+
+/* UI只读取经过有效协议帧更新的数据快照，不以任意串口字节作为在线依据。 */
+struct ui_status;
+void referee_get_ui_status(struct ui_status *status);
+
+/* 兼容旧调用：power 返回 NaN；buffer 返回最近缓冲能量。新代码优先使用快照。 */
 extern void get_chassis_power_and_buffer(fp32 *power, fp32 *buffer);
 
 extern uint8_t get_robot_id(void);

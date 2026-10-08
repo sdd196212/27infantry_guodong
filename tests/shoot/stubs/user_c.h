@@ -20,6 +20,8 @@ bool_t gimbal_cmd_to_shoot_stop(void);
 void usb_task(void const *);
 void led_RGB_flow_task(void const *);
 void INS_task(void const *);
+void referee_usart_task(void const *);
+void draw_UI_task(void const *);
 typedef struct { unsigned bus; } CAN_HandleTypeDef;
 typedef struct { uint32_t StdId,ExtId,IDE,RTR,DLC,TransmitGlobalTime; } CAN_TxHeaderTypeDef;
 typedef struct { uint32_t StdId,ExtId,IDE,RTR,DLC,Timestamp,FilterMatchIndex; } CAN_RxHeaderTypeDef;

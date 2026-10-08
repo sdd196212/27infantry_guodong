@@ -10,6 +10,7 @@ static RC_ctrl_t rc;
 static unsigned failures,tx_count;
 static int16_t output[4];
 static TestTask detection;
+static unsigned referee_registered, ui_registered;
 static uint32_t tick;
 static unsigned delays;
 static int inject_rc;
@@ -23,12 +24,16 @@ int HAL_GPIO_ReadPin(int port,int pin) { (void)port;(void)pin;return button_pin;
 void usb_task(void const *p) {(void)p;}
 void led_RGB_flow_task(void const *p) {(void)p;}
 void INS_task(void const *p) {(void)p;}
+void referee_usart_task(void const *p) {(void)p;}
+void draw_UI_task(void const *p) {(void)p;}
 void chassis_task(void const *p) {(void)p;}
 void gimbal_task(void const *p) {(void)p;}
 void MX_USB_DEVICE_Init(void) {}
 osThreadId osThreadCreate(const osThreadDef_t *def,void *arg) {
   (void)arg;
   if(def->function==detect_task)detection=def->function;
+  if(def->function==referee_usart_task)referee_registered++;
+  if(def->function==draw_UI_task)ui_registered++;
   return (osThreadId)def;
 }
 uint32_t xTaskGetTickCount(void) {return tick;}
@@ -199,7 +204,9 @@ static void test_remote_loss(void) {
   error_list[DBUS_TOE].error_exist=0;step(110);expect_zero();
 }
 static void test_detection_startup(void) {
+  referee_registered=ui_registered=0;
   reset_shoot();memset(&rc,0,sizeof(rc));MX_FREERTOS_Init();CHECK(detection!=NULL);
+  CHECK(referee_registered==1 && ui_registered==1);
   tick=0;delays=0;inject_rc=0;
   if(detection && setjmp(task_end)==0)detection(NULL);
   CHECK(toe_is_error(DBUS_TOE));step(1);expect_zero();
@@ -327,18 +334,22 @@ static void test_reinit_clears_pending_burst(void) {
   CHECK(shoot_control.burst_remaining==0 && shoot_control.reverse_time==0);
   CHECK(shoot_control.trigger_speed_set==0 && shoot_control.given_current==0);
 }
-/* 与改用 RPM 前的闭环结果比较，避免只改单位却放大 PID 输出。 */
+/* 使用当前可调参数比较 RPM 与旧单位闭环，调参后仍验证单位换算和电流输出。 */
 static void test_rpm_feedback_targets_and_current_equivalence(void) {
-  const fp32 old_fric_gains[3]={15000.0f,10.0f,0.0f};
-  const fp32 old_trigger_gains[3]={800.0f,0.5f,1.0f};
   const fp32 old_fric_scale=0.0004158097489034945f;
   const fp32 old_trigger_scale=0.002908882086657216f;
+  const fp32 old_right_gains[3]={FRICTION_MOTOR_RIGHT_SPEED_PID_KP/old_fric_scale,
+      FRICTION_MOTOR_RIGHT_SPEED_PID_KI/old_fric_scale,FRICTION_MOTOR_RIGHT_SPEED_PID_KD/old_fric_scale};
+  const fp32 old_left_gains[3]={FRICTION_MOTOR_LEFT_SPEED_PID_KP/old_fric_scale,
+      FRICTION_MOTOR_LEFT_SPEED_PID_KI/old_fric_scale,FRICTION_MOTOR_LEFT_SPEED_PID_KD/old_fric_scale};
+  const fp32 old_trigger_gains[3]={TRIGGER_SPEED_PID_KP/old_trigger_scale,
+      TRIGGER_SPEED_PID_KI/old_trigger_scale,TRIGGER_SPEED_PID_KD/old_trigger_scale};
   pid_type_def reference[3];
   unsigned i,j;
   int16_t rpm[3];
   reset_shoot();step(1);
-  PID_init(&reference[0],PID_POSITION,old_fric_gains,16000.0f,2000.0f);
-  PID_init(&reference[1],PID_POSITION,old_fric_gains,16000.0f,2000.0f);
+  PID_init(&reference[0],PID_POSITION,old_right_gains,16000.0f,2000.0f);
+  PID_init(&reference[1],PID_POSITION,old_left_gains,16000.0f,2000.0f);
   PID_init(&reference[2],PID_POSITION,old_trigger_gains,10000.0f,9000.0f);
   rc.rc.s[SHOOT_RC_DEBUG_CHANNEL]=RC_SW_UP;
   for(i=0;i<80;i++) {
@@ -351,12 +362,12 @@ static void test_rpm_feedback_targets_and_current_equivalence(void) {
     CHECK(shoot_control.motor_fric[0].speed==(fp32)rpm[0]);
     CHECK(shoot_control.motor_fric[1].speed==(fp32)rpm[1]);
     CHECK(shoot_control.speed==(fp32)rpm[2]);
-    CHECK(fabs(shoot_control.motor_fric[0].speed_set-6493.35425f)<0.01f);
-    CHECK(fabs(shoot_control.motor_fric[1].speed_set+6493.35425f)<0.01f);
-    CHECK(fabs(shoot_control.trigger_speed_set+1375.09871f)<0.01f);
-    PID_calc(&reference[0],rpm[0]*old_fric_scale,2.7f);
-    PID_calc(&reference[1],rpm[1]*old_fric_scale,-2.7f);
-    PID_calc(&reference[2],rpm[2]*old_trigger_scale,-4.0f);
+    CHECK(shoot_control.motor_fric[0].speed_set==FRIC_SPEED_RPM);
+    CHECK(shoot_control.motor_fric[1].speed_set==-FRIC_SPEED_RPM);
+    CHECK(shoot_control.trigger_speed_set==TRIGGER_SPEED_RPM);
+    PID_calc(&reference[0],rpm[0]*old_fric_scale,FRIC_SPEED_RPM*old_fric_scale);
+    PID_calc(&reference[1],rpm[1]*old_fric_scale,-FRIC_SPEED_RPM*old_fric_scale);
+    PID_calc(&reference[2],rpm[2]*old_trigger_scale,TRIGGER_SPEED_RPM*old_trigger_scale);
     for(j=0;j<3;j++)CHECK(abs(output[j]-(int16_t)reference[j].out)<=1);
   }
   /* E 停止后仍以原来的电流强度制动。 */
@@ -375,11 +386,39 @@ static void test_rpm_stall_boundary_and_reverse_target(void) {
   motor_feedback(0x207,-343);step(BLOCK_TIME-1);
   CHECK(!shoot_control.reverse_active);
   step(1);CHECK(shoot_control.reverse_active);
-  CHECK(fabs(shoot_control.trigger_speed_set-1375.09871f)<0.01f);
+  CHECK(shoot_control.trigger_speed_set==-TRIGGER_SPEED_RPM);
   step(REVERSE_TIME);CHECK(!shoot_control.reverse_active);
-  CHECK(fabs(shoot_control.trigger_speed_set+1375.09871f)<0.01f);
+  CHECK(shoot_control.trigger_speed_set==TRIGGER_SPEED_RPM);
+}
+static void test_burst_has_dedicated_speed_and_restores_after_reverse(void) {
+  unsigned i;
+  keyboard_mode();rc.mouse.press_r=1;step(1);rc.mouse.press_r=0;
+  CHECK(shoot_control.trigger_speed_set==-3000.0f);
+  CHECK(shoot_control.speed_set==-3000.0f && output[2]<0);
+  step(BLOCK_TIME);
+  CHECK(shoot_control.reverse_active);
+  CHECK(shoot_control.trigger_speed_set==-TRIGGER_SPEED_RPM);
+  step(REVERSE_TIME);motor_feedback(0x207,-3000);step(1);
+  CHECK(!shoot_control.reverse_active && shoot_control.burst_remaining==3);
+  CHECK(shoot_control.trigger_speed_set==-3000.0f);
+  for(i=0;i<3;i++) {
+    switch_level(0,3);switch_level(1,3);
+    CHECK(shoot_control.burst_remaining==2-i);
+    CHECK(shoot_control.trigger_speed_set==(i<2 ? -3000.0f : 0.0f));
+  }
+  /* 三发结束后的单发、长按连发和调试仍使用普通拨弹转速。 */
+  rc.mouse.press_l=1;step(1);
+  CHECK(shoot_control.fire_mode==SHOOT_FIRE_SINGLE);
+  CHECK(shoot_control.trigger_speed_set==TRIGGER_SPEED_RPM);
+  step(SHOOT_CONTINUOUS_DELAY);
+  CHECK(shoot_control.fire_mode==SHOOT_FIRE_CONTINUOUS);
+  CHECK(shoot_control.trigger_speed_set==TRIGGER_SPEED_RPM);
+  rc.rc.s[SHOOT_RC_DEBUG_CHANNEL]=RC_SW_UP;step(1);
+  CHECK(shoot_control.shoot_state==SHOOT_STATE_DEBUG);
+  CHECK(shoot_control.trigger_speed_set==TRIGGER_SPEED_RPM);
 }
 int main(void) {
+  test_burst_has_dedicated_speed_and_restores_after_reverse();
   test_rpm_feedback_targets_and_current_equivalence();test_rpm_stall_boundary_and_reverse_target();
   test_powerless_and_restore();test_stop_brakes_all_three();test_command_priority_and_debug_toggle();
   test_single_switch_cycle();test_three_rounds_and_right_hold();test_left_hold_and_release();

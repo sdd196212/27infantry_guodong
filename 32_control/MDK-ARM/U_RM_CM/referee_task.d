@@ -106,8 +106,6 @@ u_rm_cm\referee_task.o: ../USER/task/calibrate_task.h
 u_rm_cm\referee_task.o: ../USER/task/servo_task.h
 u_rm_cm\referee_task.o: ../USER/task/shoot.h
 u_rm_cm\referee_task.o: ../USER/task/user_draw.h
-u_rm_cm\referee_task.o: ../USER/task/referee.h
-u_rm_cm\referee_task.o: ../USER/task/protocol.h
 u_rm_cm\referee_task.o: ../USER/APP/BMI088_driver.h
 u_rm_cm\referee_task.o: ../USER/APP/BMI088_Middleware.h
 u_rm_cm\referee_task.o: ../USER/APP/ist8310_driver.h
@@ -119,3 +117,5 @@ u_rm_cm\referee_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
 u_rm_cm\referee_task.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\referee_task.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\referee_task.o: ../USER/algorithm/AHRS.h
+u_rm_cm\referee_task.o: ..\USER\task\referee.h
+u_rm_cm\referee_task.o: ..\USER\task\protocol.h

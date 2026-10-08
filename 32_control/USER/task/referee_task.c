@@ -15,9 +15,7 @@
 #include "user_usart.h"
 #include "detect_task.h"
 
-#include "CRC8_CRC16.h"
 #include "fifo.h"
-#include "protocol.h"
 #include "referee.h"
 
 /**
@@ -38,7 +36,7 @@ uint8_t usart6_buf[2][USART_RX_BUF_LENGHT];
 
 fifo_s_t referee_fifo;
 uint8_t referee_fifo_buf[REFEREE_FIFO_BUF_LENGTH];
-unpack_data_t referee_unpack_obj;
+
 
 /**
  * @brief          裁判系统
@@ -47,13 +45,16 @@ unpack_data_t referee_unpack_obj;
  */
 void referee_usart_task(void const *argument)
 {
+  /* Prepare all receive state before admitting DMA/IDLE interrupts. */
+  HAL_NVIC_DisableIRQ(USART6_IRQn);
+  HAL_NVIC_DisableIRQ(DMA2_Stream1_IRQn);
   init_referee_struct_data();
-	HAL_NVIC_EnableIRQ(USART6_IRQn);  // 使能USART6中断
-	HAL_NVIC_EnableIRQ(DMA2_Stream1_IRQn);  // 使能DMA中断
   fifo_s_init(&referee_fifo, referee_fifo_buf, REFEREE_FIFO_BUF_LENGTH);
   usart6_init(usart6_buf[0], usart6_buf[1], USART_RX_BUF_LENGHT);
-	
-	
+  __HAL_UART_CLEAR_PEFLAG(&huart6);
+  HAL_NVIC_EnableIRQ(DMA2_Stream1_IRQn);
+  HAL_NVIC_EnableIRQ(USART6_IRQn);
+
   while (1)
   {
     referee_unpack_fifo_data();
@@ -73,105 +74,12 @@ void referee_usart_task(void const *argument)
  */
 void referee_unpack_fifo_data(void)
 {
-  uint8_t byte = 0;
-  uint8_t sof = HEADER_SOF;
-  unpack_data_t *p_obj = &referee_unpack_obj;
-
+  /* DMA 中断只搬运字节；帧长/CRC 检查及遥测更新全部在本任务执行。
+   * 解码器保留半帧状态，因此两个 DMA 缓冲区和不同任务周期可拼成一帧。 */
   while (fifo_s_used(&referee_fifo))
   {
-    byte = fifo_s_get(&referee_fifo);
-    switch (p_obj->unpack_step)
-    {
-    case STEP_HEADER_SOF:
-    {
-      if (byte == sof)
-      {
-        p_obj->unpack_step = STEP_LENGTH_LOW;
-        p_obj->protocol_packet[p_obj->index++] = byte;
-      }
-      else
-      {
-        p_obj->index = 0;
-      }
-    }
-    break;
-
-    case STEP_LENGTH_LOW:
-    {
-      p_obj->data_len = byte;
-      p_obj->protocol_packet[p_obj->index++] = byte;
-      p_obj->unpack_step = STEP_LENGTH_HIGH;
-    }
-    break;
-
-    case STEP_LENGTH_HIGH:
-    {
-      p_obj->data_len |= (byte << 8);
-      p_obj->protocol_packet[p_obj->index++] = byte;
-
-      if (p_obj->data_len < (REF_PROTOCOL_FRAME_MAX_SIZE - REF_HEADER_CRC_CMDID_LEN))
-      {
-        p_obj->unpack_step = STEP_FRAME_SEQ;
-      }
-      else
-      {
-        p_obj->unpack_step = STEP_HEADER_SOF;
-        p_obj->index = 0;
-      }
-    }
-    break;
-    case STEP_FRAME_SEQ:
-    {
-      p_obj->protocol_packet[p_obj->index++] = byte;
-      p_obj->unpack_step = STEP_HEADER_CRC8;
-    }
-    break;
-
-    case STEP_HEADER_CRC8:
-    {
-      p_obj->protocol_packet[p_obj->index++] = byte;
-
-      if (p_obj->index == REF_PROTOCOL_HEADER_SIZE)
-      {
-        if (verify_CRC8_check_sum(p_obj->protocol_packet, REF_PROTOCOL_HEADER_SIZE))
-        {
-          p_obj->unpack_step = STEP_DATA_CRC16;
-        }
-        else
-        {
-          p_obj->unpack_step = STEP_HEADER_SOF;
-          p_obj->index = 0;
-        }
-      }
-    }
-    break;
-
-    case STEP_DATA_CRC16:
-    {
-      if (p_obj->index < (REF_HEADER_CRC_CMDID_LEN + p_obj->data_len))
-      {
-        p_obj->protocol_packet[p_obj->index++] = byte;
-      }
-      if (p_obj->index >= (REF_HEADER_CRC_CMDID_LEN + p_obj->data_len))
-      {
-        p_obj->unpack_step = STEP_HEADER_SOF;
-        p_obj->index = 0;
-
-        if (verify_CRC16_check_sum(p_obj->protocol_packet, REF_HEADER_CRC_CMDID_LEN + p_obj->data_len))
-        {
-          referee_data_solve(p_obj->protocol_packet);
-        }
-      }
-    }
-    break;
-
-    default:
-    {
-      p_obj->unpack_step = STEP_HEADER_SOF;
-      p_obj->index = 0;
-    }
-    break;
-    }
+    uint8_t byte = fifo_s_get(&referee_fifo);
+    referee_receive_bytes(&byte, 1);
   }
 }
 
