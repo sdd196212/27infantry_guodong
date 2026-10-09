@@ -22,6 +22,7 @@ static uint32_t status_time, heat_time, shot_time;
 static uint8_t status_seen, heat_seen, shot_seen;
 static uint8_t receive_buffer[REF_PROTOCOL_FRAME_MAX_SIZE];
 static uint16_t receive_count;
+volatile referee_parser_debug_t referee_parser_debug;
 
 frame_header_struct_t referee_receive_header;
 frame_header_struct_t referee_send_header;
@@ -52,6 +53,7 @@ void init_referee_struct_data(void)
     status_seen = heat_seen = shot_seen = 0;
     status_time = heat_time = shot_time = 0;
     receive_count = 0;
+    memset((void *)&referee_parser_debug, 0, sizeof(referee_parser_debug));
     memset(&referee_receive_header, 0, sizeof(frame_header_struct_t));
     memset(&referee_send_header, 0, sizeof(frame_header_struct_t));
 
@@ -85,6 +87,7 @@ void referee_receive_bytes(const uint8_t *data, uint16_t length)
 {
     uint16_t i;
     if (data == NULL) return;
+    referee_parser_debug.input_bytes += length;
     for (i = 0; i < length; ++i)
     {
         receive_buffer[receive_count++] = data[i];
@@ -95,13 +98,26 @@ void referee_receive_bytes(const uint8_t *data, uint16_t length)
             if (receive_buffer[0] != HEADER_SOF) goto discard_byte;
             if (receive_count < REF_PROTOCOL_HEADER_SIZE) break;
             if (!verify_CRC8_check_sum(receive_buffer, REF_PROTOCOL_HEADER_SIZE))
+            {
+                ++referee_parser_debug.crc8_errors;
                 goto discard_byte;
+            }
             payload_length = (uint16_t)(receive_buffer[1] | ((uint16_t)receive_buffer[2] << 8));
             if (payload_length > REF_PROTOCOL_FRAME_MAX_SIZE - REF_HEADER_CRC_CMDID_LEN)
+            {
+                ++referee_parser_debug.oversize_headers;
                 goto discard_byte;
+            }
             frame_length = (uint16_t)(payload_length + REF_HEADER_CRC_CMDID_LEN);
             if (receive_count < frame_length) break;
-            if (!verify_CRC16_check_sum(receive_buffer, frame_length)) goto discard_byte;
+            if (!verify_CRC16_check_sum(receive_buffer, frame_length))
+            {
+                ++referee_parser_debug.crc16_errors;
+                goto discard_byte;
+            }
+            ++referee_parser_debug.valid_frames;
+            referee_parser_debug.last_cmd_id = (uint16_t)(receive_buffer[5] | ((uint16_t)receive_buffer[6] << 8));
+            referee_parser_debug.last_payload_length = payload_length;
             referee_data_solve(receive_buffer);
             receive_count -= frame_length;
             memmove(receive_buffer, receive_buffer + frame_length, receive_count);
@@ -175,7 +191,12 @@ void referee_data_solve(uint8_t *frame)
 
     case ROBOT_STATE_CMD_ID:
     {
-        if (referee_receive_header.data_length != sizeof(robot_state)) return;
+        if (referee_receive_header.data_length != sizeof(robot_state))
+        {
+            ++referee_parser_debug.target_length_errors;
+            return;
+        }
+        ++referee_parser_debug.status_frames;
         taskENTER_CRITICAL();
         if (robot_state.robot_id != frame[index])
         {
@@ -191,7 +212,12 @@ void referee_data_solve(uint8_t *frame)
     break;
     case POWER_HEAT_DATA_CMD_ID:
     {
-        if (referee_receive_header.data_length != sizeof(power_heat_data_t)) return;
+        if (referee_receive_header.data_length != sizeof(power_heat_data_t))
+        {
+            ++referee_parser_debug.target_length_errors;
+            return;
+        }
+        ++referee_parser_debug.heat_frames;
         taskENTER_CRITICAL();
         memcpy(&power_heat_data_t, frame + index, sizeof(power_heat_data_t));
         heat_time = HAL_GetTick();
@@ -226,11 +252,16 @@ void referee_data_solve(uint8_t *frame)
     case SHOOT_DATA_CMD_ID:
     {
         ext_shoot_data_t sample;
-        if (referee_receive_header.data_length != sizeof(shoot_data_t)) return;
+        if (referee_receive_header.data_length != sizeof(shoot_data_t))
+        {
+            ++referee_parser_debug.target_length_errors;
+            return;
+        }
         memcpy(&sample, frame + index, sizeof(sample));
         /* 排除保留机构号、异常浮点和负速度，不覆盖最近一次有效测速。 */
         if (sample.shooter_number != 1 && sample.shooter_number != 3) return;
         if (!(sample.initial_speed >= 0.0f && sample.initial_speed <= FLT_MAX)) return;
+        ++referee_parser_debug.shot_frames;
         taskENTER_CRITICAL();
         shoot_data_t = sample;
         shot_time = HAL_GetTick();

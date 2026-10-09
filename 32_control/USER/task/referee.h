@@ -176,6 +176,24 @@ extern void referee_data_solve(uint8_t *frame);
 /* 由裁判任务串行调用；可分段输入，也可一次输入多帧，内部验证 CRC8/CRC16。 */
 void referee_receive_bytes(const uint8_t *data, uint16_t length);
 
+/* 解包任务独占写入，Keil Watch 只读。用于区分无字节、CRC 错和协议版本错。
+ * last_cmd_id/last_payload_length 仅在整帧 CRC 通过后更新。
+ * valid_frames 包括未使用的命令；三个 *_frames 仅计正确长度且已接受的数据。 */
+typedef struct {
+  uint32_t input_bytes;
+  uint32_t valid_frames;
+  uint32_t crc8_errors;
+  uint32_t crc16_errors;
+  uint32_t oversize_headers;
+  uint32_t target_length_errors;
+  uint32_t status_frames;
+  uint32_t heat_frames;
+  uint32_t shot_frames;
+  uint16_t last_cmd_id;
+  uint16_t last_payload_length;
+} referee_parser_debug_t;
+extern volatile referee_parser_debug_t referee_parser_debug;
+
 #define REFEREE_STATUS_MAX_AGE_MS 1000U
 #define REFEREE_HEAT_MAX_AGE_MS   500U
 

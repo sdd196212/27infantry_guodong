@@ -20,6 +20,15 @@
 #define SHOOT_ON_KEYBOARD KEY_PRESSED_OFFSET_Q
 #define SHOOT_OFF_KEYBOARD KEY_PRESSED_OFFSET_E
 
+/*
+ * 控制循环禁止默认打印：shoot_control_loop() 在高优先级 gimbal_task 中每
+ * 1 ms 调用一次，printf 会通过 USART1 忙等发送，可能阻塞整个任务并让裁判
+ * USART6 的普通优先级接收任务无法运行。需要调试时应改为低频、独立任务输出。
+ */
+#ifndef SHOOT_DEBUG_PRINT
+#define SHOOT_DEBUG_PRINT 0
+#endif
+
 /* 编码器反馈换算。 */
 #define HALF_ECD_RANGE 4096
 #define ECD_RANGE 8191

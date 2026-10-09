@@ -139,84 +139,29 @@ void usart1_tx_dma_enable(uint8_t *data, uint16_t len)
 
 void usart6_init(uint8_t *rx1_buf, uint8_t *rx2_buf, uint16_t dma_buf_num)
 {
-	// 使能DMA串口接收和发送
+  /* 接收使用寄存器驱动，与 HAL_UART_Receive_DMA 的回调状态机分开。
+   * 先停 DMA、清旧标志，再写地址/长度，最后开放 USART 请求和中断。 */
+  CLEAR_BIT(huart6.Instance->CR3, USART_CR3_DMAR);
+  __HAL_DMA_DISABLE(&hdma_usart6_rx);
+  while (hdma_usart6_rx.Instance->CR & DMA_SxCR_EN) { }
+  __HAL_DMA_CLEAR_FLAG(&hdma_usart6_rx, DMA_LISR_FEIF1 | DMA_LISR_DMEIF1 |
+                      DMA_LISR_TEIF1 | DMA_LISR_HTIF1 | DMA_LISR_TCIF1);
+  __HAL_UART_CLEAR_PEFLAG(&huart6);
+  hdma_usart6_rx.Instance->PAR = (uint32_t)&USART6->DR;
+  hdma_usart6_rx.Instance->M0AR = (uint32_t)rx1_buf;
+  hdma_usart6_rx.Instance->M1AR = (uint32_t)rx2_buf;
+  __HAL_DMA_SET_COUNTER(&hdma_usart6_rx, dma_buf_num);
+  CLEAR_BIT(hdma_usart6_rx.Instance->CR, DMA_SxCR_CT);
+  SET_BIT(hdma_usart6_rx.Instance->CR, DMA_SxCR_DBM);
+  __HAL_DMA_ENABLE_IT(&hdma_usart6_rx, DMA_IT_TC | DMA_IT_TE | DMA_IT_DME);
+  __HAL_DMA_ENABLE(&hdma_usart6_rx);
+  /* 与正常通信的参考工程一致：由 IDLE 中断清 UART 错误，不开启 EIE，
+   * 避免在一串数据尚未接收完时因错误中断读取 DR、打断 DMA 接收。 */
+  CLEAR_BIT(huart6.Instance->CR3, USART_CR3_EIE);
   SET_BIT(huart6.Instance->CR3, USART_CR3_DMAR);
-  SET_BIT(huart6.Instance->CR3, USART_CR3_DMAT);
-
-  // 使能空闲中断
   __HAL_UART_ENABLE_IT(&huart6, UART_IT_IDLE);
 
-  // 失效DMA
-  __HAL_DMA_DISABLE(&hdma_usart6_rx);
-  while (hdma_usart6_rx.Instance->CR & DMA_SxCR_EN)
-  {
-    __HAL_DMA_DISABLE(&hdma_usart6_rx);
-  }
-
-  // DMA配置
-  hdma_usart6_rx.Instance->PAR = (uint32_t) &(USART6->DR);
-  hdma_usart6_rx.Instance->M0AR = (uint32_t)(rx1_buf);
-  hdma_usart6_rx.Instance->M1AR = (uint32_t)(rx2_buf);
-  __HAL_DMA_SET_COUNTER(&hdma_usart6_rx, dma_buf_num);
-
-  // 使能双缓冲区模式
-  SET_BIT(hdma_usart6_rx.Instance->CR, DMA_SxCR_DBM);
-
-  // 使能DMA
-  __HAL_DMA_ENABLE(&hdma_usart6_rx);
-
-  // 失效DMA
-  __HAL_DMA_DISABLE(&hdma_usart6_tx);
-  while (hdma_usart6_tx.Instance->CR & DMA_SxCR_EN)
-  {
-    __HAL_DMA_DISABLE(&hdma_usart6_tx);
-  }
-
-  hdma_usart6_tx.Instance->PAR = (uint32_t) &(USART6->DR);
-	
-	
-	
-//  // 使能DMA串口接收和发送
-//  SET_BIT(huart6.Instance->CR3, USART_CR3_DMAR);
-//  SET_BIT(huart6.Instance->CR3, USART_CR3_DMAT);
-
-//  // 使能空闲中断
-//  __HAL_UART_ENABLE_IT(&huart6, UART_IT_IDLE);
-
-//  // 失效DMA
-//  __HAL_DMA_DISABLE(&hdma_usart6_rx);
-
-//  while (hdma_usart6_rx.Instance->CR & DMA_SxCR_EN)
-//  {
-//    __HAL_DMA_DISABLE(&hdma_usart6_rx);
-//  }
-
-//  __HAL_DMA_CLEAR_FLAG(&hdma_usart6_rx, DMA_LISR_TCIF1);
-
-//  hdma_usart6_rx.Instance->PAR = (uint32_t) & (USART6->DR);
-//  // 内存缓冲区1
-//  hdma_usart6_rx.Instance->M0AR = (uint32_t)(rx1_buf);
-//  // 内存缓冲区2
-//  hdma_usart6_rx.Instance->M1AR = (uint32_t)(rx2_buf);
-//  // data length
-//  // 数据长度
-//  __HAL_DMA_SET_COUNTER(&hdma_usart6_rx, dma_buf_num);
-
-//  // 使能双缓冲区
-//  SET_BIT(hdma_usart6_rx.Instance->CR, DMA_SxCR_DBM);
-
-//  // 使能DMA
-//  __HAL_DMA_ENABLE(&hdma_usart6_rx);
-
-//  // 失效DMA
-//  __HAL_DMA_DISABLE(&hdma_usart6_tx);
-
-//  while (hdma_usart6_tx.Instance->CR & DMA_SxCR_EN)
-//  {
-//    __HAL_DMA_DISABLE(&hdma_usart6_tx);
-//  }
-
-//  hdma_usart6_tx.Instance->PAR = (uint32_t) & (USART6->DR);
+  /* UI 当前使用阻塞 TX，不改 TX DMA 状态，错误恢复不打断正在发送的 UI。 */
 }
 
 /**
@@ -237,6 +182,8 @@ void usart6_tx_dma_enable(uint8_t *data, uint16_t len)
 
   __HAL_DMA_CLEAR_FLAG(&hdma_usart6_tx, DMA_HISR_TCIF6);
 
+  SET_BIT(huart6.Instance->CR3, USART_CR3_DMAT);
+  hdma_usart6_tx.Instance->PAR = (uint32_t)&USART6->DR;
   hdma_usart6_tx.Instance->M0AR = (uint32_t)(data);
   __HAL_DMA_SET_COUNTER(&hdma_usart6_tx, len);
 

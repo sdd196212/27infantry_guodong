@@ -7,4 +7,5 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Referee tests compilation failed' }
     & $refExe
     if ($LASTEXITCODE -ne 0) { throw 'Referee tests failed' }
+    & (Join-Path $PSScriptRoot 'run_rx.ps1')
 } finally { Pop-Location }
