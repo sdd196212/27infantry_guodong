@@ -79,8 +79,11 @@ void chassis_power_control(chassis_move_t *chassis)
 
     if (telemetry.status_valid && telemetry.heat_valid)
     {
-        float deficit = fmaxf(CHASSIS_POWER_BUFFER_TARGET_J - telemetry.buffer_energy_j, 0.0f);
-        debug.budget_w = fmaxf(last_referee_budget_w - CHASSIS_POWER_BUFFER_KP_W_J * deficit, 0.0f);
+        float deficit_j = fmaxf(CHASSIS_POWER_BUFFER_TARGET_J - telemetry.buffer_energy_j, 0.0f);
+        float reduction_w = CHASSIS_POWER_BUFFER_KP_W_J * deficit_j;
+        reduction_w = fminf(reduction_w,
+                            last_referee_budget_w * CHASSIS_POWER_BUFFER_MAX_REDUCTION_RATIO);
+        debug.budget_w = fmaxf(last_referee_budget_w - reduction_w, 0.0f);
     }
     else
     {

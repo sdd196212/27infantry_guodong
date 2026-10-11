@@ -55,9 +55,12 @@ int main(void)
         CHECK(chassis.motor_speed_pid[i].Iout==123);
     }
     setup(); telemetry.buffer_energy_j=40; chassis_power_control(&chassis);
-    NEAR(chassis_power_debug.budget_w,52);
+    NEAR(chassis_power_debug.budget_w,57.6f);
     setup(); telemetry.buffer_energy_j=60; chassis_power_control(&chassis);
     NEAR(chassis_power_debug.budget_w,72);
+    setup(); telemetry.chassis_power_limit_w=120; telemetry.buffer_energy_j=0; chassis_power_control(&chassis);
+    NEAR(chassis_power_debug.budget_w,86.4f);
+    for(i=0;i<4;i++) CHECK(chassis.motor_speed_pid[i].out>0);
     setup(); telemetry.heat_valid=0; chassis_power_control(&chassis);
     NEAR(chassis_power_debug.budget_w,35);
     CHECK(chassis_power_debug.flags&CHASSIS_POWER_BUFFER_STALE);
@@ -66,6 +69,8 @@ int main(void)
     CHECK(chassis_power_debug.flags&CHASSIS_POWER_REFEREE_STALE);
     setup(); telemetry.chassis_power_limit_w=20; chassis_power_control(&chassis);
     NEAR(chassis_power_debug.budget_w,18);
+    setup(); telemetry.chassis_power_limit_w=20; telemetry.buffer_energy_j=0; chassis_power_control(&chassis);
+    NEAR(chassis_power_debug.budget_w,14.4f);
     telemetry.status_valid=0; chassis_power_control(&chassis);
     NEAR(chassis_power_debug.budget_w,18);
     setup(); telemetry.chassis_power_limit_w=0; chassis_power_control(&chassis);
