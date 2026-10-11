@@ -50,6 +50,7 @@
 "u_rm_cm\gimbal_behaviour.o"
 "u_rm_cm\gimbal_task.o"
 "u_rm_cm\shoot.o"
+"u_rm_cm\shoot_heat_control.o"
 "u_rm_cm\referee.o"
 "u_rm_cm\referee_task.o"
 "u_rm_cm\servo_task.o"

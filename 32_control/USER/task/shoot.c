@@ -8,6 +8,7 @@
 
 #include "shoot.h"
 #include "user_c.h"
+#include "referee.h"
 #include <string.h>
 
 #define BUTTON_TRIGGER_STATE HAL_GPIO_ReadPin(BUTTON_TRIG_GPIO_Port, BUTTON_TRIG_Pin)
@@ -49,6 +50,7 @@ void shoot_init(void)
 
   memset(&shoot_control, 0, sizeof(shoot_control));
   shoot_control.shoot_state = SHOOT_STATE_POWERLESS;
+  shoot_heat_control_init(&shoot_control.heat_control);
   shoot_control.shoot_rc = get_remote_control_point();
   shoot_control.shoot_motor_measure = get_trigger_motor_measure_point();
   /* CAN2 0x1FF：槽 0 为右摩擦轮，槽 1 为左摩擦轮。 */
@@ -109,6 +111,7 @@ int16_t shoot_control_loop(void)
     PID_clear(&shoot_control.fric_motor_pid[0]);
     PID_clear(&shoot_control.fric_motor_pid[1]);
     PID_clear(&shoot_control.trigger_motor_pid);
+    shoot_heat_control_reset(&shoot_control.heat_control);
     CAN_cmd_Friction(0, 0, 0, 0);
     return 0;
   }
@@ -302,6 +305,7 @@ static void shoot_trigger_update(void)
   if (!shoot_control.trigger_active)
   {
     shoot_control.trigger_speed_set = 0.0f;
+    shoot_heat_control_reset(&shoot_control.heat_control);
     return;
   }
 
@@ -387,6 +391,29 @@ static void trigger_motor_turn_back(void)
   {
     shoot_control.trigger_speed_set = TRIGGER_SPEED_RPM;
   }
+
+  /* 连续射击使用裁判热量闭环；单发/三发/调试保持原有目标速度。 */
+  if (shoot_control.shoot_state == SHOOT_STATE_KEY_MOUSE &&
+      shoot_control.fire_mode == SHOOT_FIRE_CONTINUOUS &&
+      !shoot_control.reverse_active)
+  {
+    referee_telemetry_t telemetry;
+    shoot_heat_telemetry_t heat;
+    shoot_heat_command_t command;
+    referee_get_telemetry(&telemetry);
+    heat.status_valid = telemetry.status_valid;
+    heat.heat_valid = telemetry.heat_valid;
+    heat.heat = telemetry.heat_17mm;
+    heat.heat_limit = telemetry.heat_limit;
+    heat.cooling_per_second = telemetry.cooling_per_second;
+    heat.now_ms = telemetry.now_ms;
+    shoot_heat_control_update(&shoot_control.heat_control, &heat,
+                              telemetry.now_ms, 1, &command);
+    if (!command.allow_fire)
+      shoot_control.trigger_speed_set = 0.0f;
+    else
+      shoot_control.trigger_speed_set = -command.trigger_speed_abs;
+  }
 }
 
 /**
@@ -406,6 +433,7 @@ static void shoot_enter_state(shoot_state_e state)
   shoot_control.trigger_time = shoot_control.block_time = shoot_control.reverse_time = 0;
   shoot_control.trigger_speed_set = shoot_control.speed_set = 0.0f;
   shoot_control.reverse_active = shoot_control.switch_armed = 0;
+  shoot_heat_control_reset(&shoot_control.heat_control);
   shoot_control.press_l_time = shoot_control.press_r_time = 0;
   left_mouse_ready = !shoot_control.press_l;
   right_mouse_ready = !shoot_control.press_r;

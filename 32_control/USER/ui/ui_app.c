@@ -67,10 +67,36 @@ static void set_power_text(const ui_status_t *status, int valid)
     text->color = ui_g_Ungroup_power->color;
 }
 
+static void set_heat_text(const ui_status_t *status, int valid)
+{
+    ui_interface_string_t *text = ui_g_Ungroup_text_heat_value;
+    int length;
+    memset(text->string, 0, sizeof(text->string));
+    if (valid && status->heat_limit)
+        length = snprintf(text->string, sizeof(text->string), "%u%% (%u/%u)",
+                          (unsigned)(100U * status->heat / status->heat_limit),
+                          (unsigned)status->heat, (unsigned)status->heat_limit);
+    else if (valid)
+        length = snprintf(text->string, sizeof(text->string), "-- (%u/0)",
+                          (unsigned)status->heat);
+    else
+        length = -1;
+    if (length < 0 || length >= (int)sizeof(text->string)) {
+        memset(text->string, 0, sizeof(text->string));
+        (void)snprintf(text->string, sizeof(text->string), "-- (--/%u)",
+                       (unsigned)status->heat_limit);
+        ui_g_Ungroup_shoot_hot->end_x = 100;
+        ui_g_Ungroup_shoot_hot->color = 8;
+    }
+    text->str_length = (uint32_t)strlen(text->string);
+    text->color = ui_g_Ungroup_shoot_hot->color;
+}
+
 static void apply_values(const ui_status_t *status)
 {
     int power_valid = status->power_valid && status->power >= 0.0f && status->power <= FLT_MAX;
     set_bar(ui_g_Ungroup_shoot_hot, status->heat, status->heat_limit, status->telemetry_valid);
+    set_heat_text(status, status->telemetry_valid);
     set_bar(ui_g_Ungroup_power, status->power, status->power_limit, power_valid);
     set_power_text(status, power_valid);
     ui_g_Ungroup_auto_shoot->number = status->aim_enabled ? 1 : 0;
@@ -105,6 +131,7 @@ void ui_app_step(const ui_status_t *status)
             ui_g_Ungroup_shoot_hot_max_send_count = 3;
             ui_g_Ungroup_power_max_send_count = 3;
             ui_g_Ungroup_text_power_value_max_send_count = 3;
+            ui_g_Ungroup_text_heat_value_max_send_count = 3;
             ui_g_Ungroup_auto_shoot_max_send_count = 3;
         }
         return;

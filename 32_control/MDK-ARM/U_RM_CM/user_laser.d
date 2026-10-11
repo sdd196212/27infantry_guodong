@@ -104,6 +104,7 @@ u_rm_cm\user_laser.o: ../USER/task/detect_task.h
 u_rm_cm\user_laser.o: ../USER/task/calibrate_task.h
 u_rm_cm\user_laser.o: ../USER/task/servo_task.h
 u_rm_cm\user_laser.o: ../USER/task/shoot.h
+u_rm_cm\user_laser.o: ../USER/task/shoot_heat_control.h
 u_rm_cm\user_laser.o: ../USER/task/referee_task.h
 u_rm_cm\user_laser.o: ../USER/task/user_draw.h
 u_rm_cm\user_laser.o: ../USER/APP/BMI088_driver.h

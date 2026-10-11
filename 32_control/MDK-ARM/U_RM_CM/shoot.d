@@ -6,6 +6,8 @@ u_rm_cm\shoot.o: ..\USER\task\gimbal_task.h
 u_rm_cm\shoot.o: ../USER/algorithm/pid.h
 u_rm_cm\shoot.o: ../USER/remote.h
 u_rm_cm\shoot.o: ../USER/algorithm/user_lib.h
+u_rm_cm\shoot.o: ..\USER\task\shoot_heat_control.h
+u_rm_cm\shoot.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
 u_rm_cm\shoot.o: ../USER/user_c.h
 u_rm_cm\shoot.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
 u_rm_cm\shoot.o: D:\keil\ARM\ARMCC\Bin\..\include\stdarg.h
@@ -13,7 +15,6 @@ u_rm_cm\shoot.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
 u_rm_cm\shoot.o: D:\keil\ARM\ARMCC\Bin\..\include\math.h
 u_rm_cm\shoot.o: ../USER/algorithm/arm_math.h
 u_rm_cm\shoot.o: ../Drivers/CMSIS/Include/core_cm4.h
-u_rm_cm\shoot.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
 u_rm_cm\shoot.o: ../Drivers/CMSIS/Include/cmsis_version.h
 u_rm_cm\shoot.o: ../Drivers/CMSIS/Include/cmsis_compiler.h
 u_rm_cm\shoot.o: ../Drivers/CMSIS/Include/cmsis_armcc.h
@@ -116,3 +117,5 @@ u_rm_cm\shoot.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
 u_rm_cm\shoot.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\shoot.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\shoot.o: ../USER/algorithm/AHRS.h
+u_rm_cm\shoot.o: ..\USER\task\referee.h
+u_rm_cm\shoot.o: ..\USER\task\protocol.h

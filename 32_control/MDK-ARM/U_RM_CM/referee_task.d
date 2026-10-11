@@ -106,6 +106,7 @@ u_rm_cm\referee_task.o: ../USER/task/detect_task.h
 u_rm_cm\referee_task.o: ../USER/task/calibrate_task.h
 u_rm_cm\referee_task.o: ../USER/task/servo_task.h
 u_rm_cm\referee_task.o: ../USER/task/shoot.h
+u_rm_cm\referee_task.o: ../USER/task/shoot_heat_control.h
 u_rm_cm\referee_task.o: ../USER/task/user_draw.h
 u_rm_cm\referee_task.o: ../USER/APP/BMI088_driver.h
 u_rm_cm\referee_task.o: ../USER/APP/BMI088_Middleware.h

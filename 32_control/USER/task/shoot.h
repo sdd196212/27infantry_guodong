@@ -12,6 +12,7 @@
 #include "gimbal_task.h"
 #include "remote.h"
 #include "user_lib.h"
+#include "shoot_heat_control.h"
 
 /* 输入与控制周期：物理右拨杆为 s[0]，物理左拨杆为 s[1]。 */
 #define SHOOT_RC_MODE_CHANNEL 0
@@ -178,6 +179,7 @@ typedef struct
 
   /* 兼容旧代码保留的字段。 */
   uint8_t key_time;
+  shoot_heat_control_t heat_control;
 } shoot_control_t;
 
 extern void shoot_init(void);
