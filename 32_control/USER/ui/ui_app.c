@@ -1,6 +1,8 @@
 #include "ui_app.h"
 #include "ui.h"
 #include <float.h>
+#include <stdio.h>
+#include <string.h>
 
 static uint8_t current_id, initialized, creates_remaining, retry_wait;
 static uint32_t last_create_ms;
@@ -35,10 +37,42 @@ static void set_bar(ui_interface_line_t *bar, float value, uint16_t limit, int v
     bar->color = ratio >= 0.9f ? 4U : 2U;
 }
 
+/* 文字保留超过 100% 的占比，进度条则钳制在框内。
+ * 定长缓冲区每次清零，避免旧文字尾部造成无意义的 dirty 重发。 */
+static void set_power_text(const ui_status_t *status, int valid)
+{
+    ui_interface_string_t *text = ui_g_Ungroup_text_power_value;
+    const char *prefix = status->power_estimated ? "EST " : "";
+    int length;
+    memset(text->string, 0, sizeof(text->string));
+    if (valid && status->power_limit)
+        length = snprintf(text->string, sizeof(text->string), "%s%.0f%% (%.0f/%uW)",
+                          prefix, 100.0 * (double)status->power / status->power_limit,
+                          (double)status->power, (unsigned)status->power_limit);
+    else if (valid)
+        length = snprintf(text->string, sizeof(text->string), "%s-- (%.0f/0W)",
+                          prefix, (double)status->power);
+    else
+        length = -1;
+    /* 包括 NaN/Inf、反馈过期及无法用 30 字节显示的异常大数。 */
+    if (length < 0 || length >= (int)sizeof(text->string))
+    {
+        memset(text->string, 0, sizeof(text->string));
+        (void)snprintf(text->string, sizeof(text->string), "%s-- (--/%uW)",
+                       prefix, (unsigned)status->power_limit);
+        ui_g_Ungroup_power->end_x = 100;
+        ui_g_Ungroup_power->color = 8;
+    }
+    text->str_length = (uint32_t)strlen(text->string);
+    text->color = ui_g_Ungroup_power->color;
+}
+
 static void apply_values(const ui_status_t *status)
 {
+    int power_valid = status->power_valid && status->power >= 0.0f && status->power <= FLT_MAX;
     set_bar(ui_g_Ungroup_shoot_hot, status->heat, status->heat_limit, status->telemetry_valid);
-    set_bar(ui_g_Ungroup_power, status->power, status->power_limit, status->power_valid);
+    set_bar(ui_g_Ungroup_power, status->power, status->power_limit, power_valid);
+    set_power_text(status, power_valid);
     ui_g_Ungroup_auto_shoot->number = status->aim_enabled ? 1 : 0;
 }
 
@@ -70,6 +104,7 @@ void ui_app_step(const ui_status_t *status)
             creates_remaining--;
             ui_g_Ungroup_shoot_hot_max_send_count = 3;
             ui_g_Ungroup_power_max_send_count = 3;
+            ui_g_Ungroup_text_power_value_max_send_count = 3;
             ui_g_Ungroup_auto_shoot_max_send_count = 3;
         }
         return;

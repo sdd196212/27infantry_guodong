@@ -106,6 +106,7 @@ u_rm_cm\usbd_cdc_if.o: ../USER/task/gimbal_task.h
 u_rm_cm\usbd_cdc_if.o: ../USER/algorithm/pid.h
 u_rm_cm\usbd_cdc_if.o: ../USER/task/chassis_behaviour.h
 u_rm_cm\usbd_cdc_if.o: ../USER/task/chassis_power_control.h
+u_rm_cm\usbd_cdc_if.o: ../USER/task/chassis_power_model.h
 u_rm_cm\usbd_cdc_if.o: ../USER/task/gimbal_behaviour.h
 u_rm_cm\usbd_cdc_if.o: ../USER/task/detect_task.h
 u_rm_cm\usbd_cdc_if.o: ../USER/task/calibrate_task.h

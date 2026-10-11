@@ -1,201 +1,138 @@
 /**
  * @file chassis_power_control.c
- * @author {白秉鑫}-{bbx20010518@outlook.com}
- * @brief 控制80w功率，主要通过控制电机电流设定值,如果限制功率是40w，减少
- *        JUDGE_TOTAL_CURRENT_LIMIT和POWER_CURRENT_LIMIT的值，还有底盘最大速度
- *        (包括max_vx_speed, min_vx_speed)
- * @version 0.1
- * @date 2023-02-19
- *
- * @copyright Copyright (c) 2023
- *
+ * @brief 固定模型功率限制：现有四轮速度 PID -> 功率分配 -> CAN 电流。
+ * 算法参考 RM2024-PowerModule 的模型与误差混合分配思想，独立以 C 实现；
+ * 不使用其 C++ 设备框架、RLS、2024 等级表或超级电容能量策略。
  */
 #include "chassis_power_control.h"
-#include "user_c.h"
 #include "referee.h"
+#include "detect_task.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include <math.h>
+#include <stddef.h>
+#include <string.h>
 
-uint16_t chassis_power_max = 0;
+volatile chassis_power_debug_t chassis_power_debug;
+/* 只复制 UI 需要的三个标量，避免读取正在更新的 Watch 诊断结构。 */
+static float estimate_w;
+static uint32_t estimate_ms;
+static uint8_t estimate_valid;
 
-
-#define ALERT_THRESHOLD		 30.0f
-#define WARNING_POWER_BUFF 50.0f
-
-#define NO_JUDGE_TOTAL_CURRENT_LIMIT 64000.0f // 16000 * 4,
-#define BUFFER_TOTAL_CURRENT_LIMIT 4000.0f
-#define POWER_TOTAL_CURRENT_LIMIT 4500.0f
-
-/**
- * @brief          限制功率，主要限制电机电流
- * @param[in]      chassis_power_control: 底盘数据
- * @retval         none
- */
-uint8_t robot_id;
-void chassis_power_control(chassis_move_t *chassis_power_control)
+void chassis_power_invalidate_estimate(void)
 {
-
-	uint16_t max_power_limit = 20;
-	fp32 chassis_max_power = 0;
-	float input_power = 0;		 // input power from battery (referee system)
-	float initial_give_power[4]; // initial power from PID calculation
-	float initial_total_power = 0;
-	fp32 scaled_give_power[4];
-
-	fp32 chassis_power = 0.0f;
-	fp32 chassis_power_buffer = 0.0f;
-
-	fp32 toque_coefficient = 1.99688994e-6f; // (20/16384)*(0.3)*(187/3591)/9.55
-	fp32 a = 1.23e-07;						 // k1
-	fp32 k2 = 1.453e-07;					 // k2
-	fp32 constant = 4.081f;
-	
-	get_chassis_power_and_buffer(&chassis_power,&chassis_power_buffer);
-	PID_calc(&chassis_power_control->buffer_pid,chassis_power_buffer,60);
-	get_chassis_power_max(&max_power_limit);
-	
-	input_power = max_power_limit - chassis_power_control->buffer_pid.out;
-	chassis_max_power = input_power;
-	
-	for (uint8_t i = 0; i < 4; i++) // first get all the initial motor power and total motor power
-	{
-		initial_give_power[i] = chassis_power_control->motor_speed_pid[i].out * toque_coefficient * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm +
-								k2 * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm +
-								a * chassis_power_control->motor_speed_pid[i].out * chassis_power_control->motor_speed_pid[i].out + constant;
-
-		if (initial_give_power < 0) // negative power not included (transitory)
-			continue;
-		initial_total_power += initial_give_power[i];
-	}
-
-	if (initial_total_power > chassis_max_power) // determine if larger than max power
-	{
-		fp32 power_scale = chassis_max_power / initial_total_power;
-		for (uint8_t i = 0; i < 4; i++)
-		{
-			scaled_give_power[i] = initial_give_power[i] * power_scale; // get scaled power
-			if (scaled_give_power[i] < 0)
-			{
-				continue;
-			}
-
-			fp32 b = toque_coefficient * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm;
-			fp32 c = k2 * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm - scaled_give_power[i] + constant;
-
-			if (chassis_power_control->motor_speed_pid[i].out > 0) // Selection of the calculation formula according to the direction of the original moment
-			{
-				fp32 temp = (-b + sqrt(b * b - 4 * a * c)) / (2 * a);
-				if (temp > 16000)
-				{
-					chassis_power_control->motor_speed_pid[i].out = 16000;
-				}
-				else
-					chassis_power_control->motor_speed_pid[i].out = temp;
-			}
-			else
-			{
-				fp32 temp = (-b - sqrt(b * b - 4 * a * c)) / (2 * a);
-				if (temp < -16000)
-				{
-					chassis_power_control->motor_speed_pid[i].out = -16000;
-				}
-				else
-					chassis_power_control->motor_speed_pid[i].out = temp;
-			}
-		}
-	}
-
+    taskENTER_CRITICAL();
+    estimate_valid = 0;
+    taskEXIT_CRITICAL();
 }
 
-//#include "chassis_power_control.h"
-//#include "user_c.h"
-//#include "referee.h"
+uint8_t chassis_power_get_estimate(uint32_t now_ms, float *power_w)
+{
+    uint8_t valid;
+    if (power_w == NULL) return 0;
+    taskENTER_CRITICAL();
+    valid = estimate_valid && (uint32_t)(now_ms - estimate_ms) <= CHASSIS_POWER_ESTIMATE_TIMEOUT_MS;
+    *power_w = valid ? estimate_w : 0.0f;
+    taskEXIT_CRITICAL();
+    return valid;
+}
+static float last_referee_budget_w = CHASSIS_POWER_OFFLINE_W;
+static const chassis_power_model_config_t model = {
+    CHASSIS_POWER_CURRENT_A_PER_CAN * CHASSIS_POWER_TORQUE_NM_PER_A,
+    CHASSIS_POWER_MODEL_K1, CHASSIS_POWER_MODEL_K2, CHASSIS_POWER_MODEL_K3,
+    CHASSIS_POWER_ERROR_LOW_RAD_S, CHASSIS_POWER_ERROR_HIGH_RAD_S
+};
 
-//uint16_t chassis_power_max = 0;
+void chassis_power_control_init(void)
+{
+    chassis_power_invalidate_estimate();
+    last_referee_budget_w = CHASSIS_POWER_OFFLINE_W;
+    memset((void *)&chassis_power_debug, 0, sizeof(chassis_power_debug));
+}
 
+void chassis_power_control(chassis_move_t *chassis)
+{
+    referee_telemetry_t telemetry;
+    chassis_power_debug_t debug = {0};
+    chassis_power_motor_t motors[4];
+    chassis_power_model_result_t result;
+    unsigned i;
 
-//#define ALERT_THRESHOLD		 30.0f
-//#define WARNING_POWER_BUFF 50.0f
+    if (chassis == NULL)
+    {
+        chassis_power_invalidate_estimate();
+        debug.flags = CHASSIS_POWER_INVALID;
+        chassis_power_debug = debug;
+        return;
+    }
 
-//#define NO_JUDGE_TOTAL_CURRENT_LIMIT 64000.0f // 16000 * 4,
-//#define BUFFER_TOTAL_CURRENT_LIMIT 4000.0f
-//#define POWER_TOTAL_CURRENT_LIMIT 4500.0f
+    /* 一次读取一致的协议快照，不能把任意 UART 字节到达当作裁判在线。
+     * 当前协议没有实测底盘功率，因此不读 chassis_power_w，不做 RLS。 */
+    referee_get_telemetry(&telemetry);
+    debug.referee_limit_w = telemetry.chassis_power_limit_w;
+    debug.buffer_energy_j = telemetry.buffer_energy_j;
+    if (telemetry.status_valid)
+        last_referee_budget_w = telemetry.chassis_power_limit_w * CHASSIS_POWER_LIMIT_MARGIN;
+    else
+        debug.flags |= CHASSIS_POWER_REFEREE_STALE;
+    if (!telemetry.heat_valid) debug.flags |= CHASSIS_POWER_BUFFER_STALE;
 
-///**
-// * @brief          限制功率，主要限制电机电流
-// * @param[in]      chassis_power_control: 底盘数据
-// * @retval         none
-// */
-//uint8_t robot_id;
-//void chassis_power_control(chassis_move_t *chassis_power_control)
-//{
+    if (telemetry.status_valid && telemetry.heat_valid)
+    {
+        float deficit = fmaxf(CHASSIS_POWER_BUFFER_TARGET_J - telemetry.buffer_energy_j, 0.0f);
+        debug.budget_w = fmaxf(last_referee_budget_w - CHASSIS_POWER_BUFFER_KP_W_J * deficit, 0.0f);
+    }
+    else
+    {
+        /* 断联不能比最近有效预算更宽松；收到有效的零功率上限也不能
+         * 被误判为“无数据”而回退到 35W。重新初始化才清除该历史值。 */
+        debug.budget_w = fminf(CHASSIS_POWER_OFFLINE_W, last_referee_budget_w);
+    }
 
-//	uint16_t max_power_limit = 40;
-//	fp32 chassis_max_power = 0;
-//	float input_power = 0;		 // input power from battery (referee system)
-//	float initial_give_power[4]; // initial power from PID calculation
-//	float initial_total_power = 0;
-//	fp32 scaled_give_power[4];
+    for (i = 0; i < 4; ++i)
+    {
+        const chassis_motor_t *wheel = &chassis->motor_chassis[i];
+        if (toe_is_error((uint8_t)(CHASSIS_MOTOR1_TOE + i)))
+            debug.flags |= CHASSIS_POWER_MOTOR_OFFLINE;
+        if (wheel->chassis_motor_measure == NULL || !isfinite(chassis->motor_speed_pid[i].max_out) ||
+            chassis->motor_speed_pid[i].max_out < 0.0f)
+        {
+            debug.flags |= CHASSIS_POWER_INVALID;
+            continue;
+        }
+        /* 反馈 RPM 是电机轴转速。速度 PID 的目标是轮缘 m/s，先利用
+         * 现有底盘换算系数还原电机 RPM，再统一转换到输出轴 rad/s。
+         * 不改电机方向，不改原速度 PID 的单位或参数。 */
+        motors[i].current = chassis->motor_speed_pid[i].out;
+        motors[i].current_limit = fminf(chassis->motor_speed_pid[i].max_out, MAX_MOTOR_CAN_CURRENT);
+        motors[i].omega_rad_s = wheel->chassis_motor_measure->speed_rpm * CHASSIS_POWER_RPM_TO_OUTPUT_RAD_S;
+        motors[i].target_rad_s = wheel->speed_set / CHASSIS_MOTOR_RPM_TO_VECTOR_SEN * CHASSIS_POWER_RPM_TO_OUTPUT_RAD_S;
+        debug.requested_current[i] = motors[i].current;
+        debug.omega_rad_s[i] = motors[i].omega_rad_s;
+        debug.target_rad_s[i] = motors[i].target_rad_s;
+    }
 
-//	fp32 chassis_power = 0.0f;
-//	fp32 chassis_power_buffer = 0.0f;
-
-//	fp32 toque_coefficient = 1.99688994e-6f; // (20/16384)*(0.3)*(187/3591)/9.55
-//	fp32 a = 1.23e-07;						 // k1
-//	fp32 k2 = 1.453e-07;					 // k2
-//	fp32 constant = 4.081f;
-//	
-//	get_chassis_power_and_buffer(&chassis_power,&chassis_power_buffer);
-//	PID_calc(&chassis_power_control->buffer_pid,chassis_power_buffer,40);
-//	get_chassis_power_max(&max_power_limit);
-//	
-//	input_power = max_power_limit - chassis_power_control->buffer_pid.out;
-//	chassis_max_power = input_power;
-//	
-//	for (uint8_t i = 0; i < 4; i++) // first get all the initial motor power and total motor power
-//	{
-//		initial_give_power[i] = chassis_power_control->motor_speed_pid[i].out * toque_coefficient * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm +
-//								k2 * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm +
-//								a * chassis_power_control->motor_speed_pid[i].out * chassis_power_control->motor_speed_pid[i].out + constant;
-
-//		if (initial_give_power < 0) // negative power not included (transitory)
-//			continue;
-//		initial_total_power += initial_give_power[i];
-//	}
-
-//	if (initial_total_power > chassis_max_power) // determine if larger than max power
-//	{
-//		fp32 power_scale = chassis_max_power / initial_total_power;
-//		for (uint8_t i = 0; i < 4; i++)
-//		{
-//			scaled_give_power[i] = initial_give_power[i] * power_scale; // get scaled power
-//			if (scaled_give_power[i] < 0)
-//			{
-//				continue;
-//			}
-
-//			fp32 b = toque_coefficient * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm;
-//			fp32 c = k2 * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm * chassis_power_control->motor_chassis[i].chassis_motor_measure->speed_rpm - scaled_give_power[i] + constant;
-
-//			if (chassis_power_control->motor_speed_pid[i].out > 0) // Selection of the calculation formula according to the direction of the original moment
-//			{
-//				fp32 temp = (-b + sqrt(b * b - 4 * a * c)) / (2 * a);
-//				if (temp > 16000)
-//				{
-//					chassis_power_control->motor_speed_pid[i].out = 16000;
-//				}
-//				else
-//					chassis_power_control->motor_speed_pid[i].out = temp;
-//			}
-//			else
-//			{
-//				fp32 temp = (-b - sqrt(b * b - 4 * a * c)) / (2 * a);
-//				if (temp < -16000)
-//				{
-//					chassis_power_control->motor_speed_pid[i].out = -16000;
-//				}
-//				else
-//					chassis_power_control->motor_speed_pid[i].out = temp;
-//			}
-//		}
-//	}
-
-//}
+    if (debug.flags & (CHASSIS_POWER_INVALID | CHASSIS_POWER_MOTOR_OFFLINE))
+    {
+        chassis_power_invalidate_estimate();
+        /* 有轮子反馈不可用时停止四轮指令，不用过期转速预测功率。 */
+        for (i = 0; i < 4; ++i) chassis->motor_speed_pid[i].out = 0.0f;
+        chassis_power_debug = debug;
+        return;
+    }
+    chassis_power_model_limit(&model, motors, debug.budget_w, &result);
+    debug.flags |= result.flags;
+    debug.power_before_w = result.power_before_w;
+    debug.power_after_w = result.power_after_w;
+    for (i = 0; i < 4; ++i)
+    {
+        chassis->motor_speed_pid[i].out = result.current[i];
+        debug.limited_current[i] = result.current[i];
+    }
+    chassis_power_debug = debug;
+    taskENTER_CRITICAL();
+    estimate_w = result.power_after_w;
+    estimate_ms = telemetry.now_ms;
+    estimate_valid = !(result.flags & CHASSIS_POWER_INVALID) && isfinite(estimate_w) && estimate_w >= 0.0f;
+    taskEXIT_CRITICAL();
+}

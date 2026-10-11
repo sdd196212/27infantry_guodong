@@ -22,7 +22,6 @@ uint8_t spin_flag = 0;
 int shoot_flag = 0;
 float test_data=0;
 uint8_t character=0;
-extern void chassis_power_control(chassis_move_t *chassis_power_control);
 
 
 // 死区限制宏定义函数
@@ -139,8 +138,6 @@ static void B_Chassis_Init(chassis_move_t *chassis_move_init)
 	// 底盘速度环pid最大积分限幅
 	const static fp32 motor_speed_pid_max_iout[4] = {M3508_MOTOR1_SPEED_PID_MAX_IOUT,M3508_MOTOR2_SPEED_PID_MAX_IOUT,M3508_MOTOR3_SPEED_PID_MAX_IOUT,M3508_MOTOR4_SPEED_PID_MAX_IOUT};
 																							
-	// 底盘能量PID值
-	const static fp32 chassis_buffer_pid[3]={CHASSIS_BUFFER_PID_KP,CHASSIS_BUFFER_PID_KI,CHASSIS_BUFFER_PID_KD};
 	
   // 底盘角度pid值
   const static fp32 chassis_yaw_pid[3] = {CHASSIS_FOLLOW_GIMBAL_PID_KP, CHASSIS_FOLLOW_GIMBAL_PID_KI, CHASSIS_FOLLOW_GIMBAL_PID_KD};
@@ -171,8 +168,8 @@ static void B_Chassis_Init(chassis_move_t *chassis_move_init)
   }
   // 初始化角度PID
   PID_init(&chassis_move_init->chassis_angle_pid, PID_POSITION, chassis_yaw_pid, CHASSIS_FOLLOW_GIMBAL_PID_MAX_OUT, CHASSIS_FOLLOW_GIMBAL_PID_MAX_IOUT);
-	// 初始化能量PID
-	PID_init(&chassis_move_init->buffer_pid,PID_POSITION,chassis_buffer_pid,CHASSIS_BUFFER_PID_MAX_OUT,CHASSIS_BUFFER_PID_MAX_IOUT);
+  // 初始化功率预算历史和诊断；能量反馈由功率模块统一处理。
+  chassis_power_control_init();
   // 用一阶滤波代替斜波函数生成
   first_order_filter_init(&chassis_move_init->chassis_cmd_slow_set_vx, CHASSIS_CONTROL_TIME, chassis_x_order_filter);
   first_order_filter_init(&chassis_move_init->chassis_cmd_slow_set_vy, CHASSIS_CONTROL_TIME, chassis_y_order_filter);
@@ -535,6 +532,7 @@ static void B_Chassis_Control_Loop(chassis_move_t *chassis_move_control_loop)
   // 判断底盘控制模式
   if (chassis_move_control_loop->chassis_mode == CHASSIS_VECTOR_RAW)
   {
+    chassis_power_invalidate_estimate();
 
     for (i = 0; i < 4; i++)
     {
@@ -571,8 +569,8 @@ static void B_Chassis_Control_Loop(chassis_move_t *chassis_move_control_loop)
     PID_calc(&chassis_move_control_loop->motor_speed_pid[i], chassis_move_control_loop->motor_chassis[i].speed, chassis_move_control_loop->motor_chassis[i].speed_set);
   }
 
-  // // 功率控制 TODO:
-  // chassis_power_control(chassis_move_control_loop);
+  // 在速度 PID 后限制四轮电流，使用新鲜裁判数据和固定功率模型。
+  chassis_power_control(chassis_move_control_loop);
 
   // 赋值电流值
   for (i = 0; i < 4; i++)

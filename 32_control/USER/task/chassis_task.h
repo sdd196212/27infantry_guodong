@@ -174,12 +174,6 @@
 #define CHASSIS_FOLLOW_GIMBAL_PID_MAX_IOUT 1.0f
 
 
-// 底盘能量PID
-#define CHASSIS_BUFFER_PID_KP 6.0f
-#define CHASSIS_BUFFER_PID_KI 0.0f
-#define CHASSIS_BUFFER_PID_KD 0.0f
-#define CHASSIS_BUFFER_PID_MAX_OUT 60.0f
-#define CHASSIS_BUFFER_PID_MAX_IOUT 0.0f
 
 
 
@@ -224,8 +218,6 @@ typedef struct
   chassis_motor_t motor_chassis[4];
   // 底盘电机速度pid
   pid_type_def motor_speed_pid[4];
-	// 底盘能量PID
-	pid_type_def buffer_pid;
   // 底盘跟随角度pid
   pid_type_def chassis_angle_pid;
   // 使用一阶低通滤波减缓设定值

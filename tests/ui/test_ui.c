@@ -62,13 +62,47 @@ static void test_scene_creation(void) {
     clear_capture(); fail_at=2;
     assert(!ui_init_g());
     assert(ui_g_now_strings[0].operate_type==1);
-    clear_capture(); assert(ui_init_g()); assert(count==4);
+    clear_capture(); assert(ui_init_g()); assert(count==5);
     for(unsigned i=0;i<count;i++)check_frame(i);
     assert(lengths[0]==120 && lengths[1]==60 && lengths[2]==60 && lengths[3]==60);
     assert(strcmp((char*)frames[1]+28,"HEAT:")==0);
     assert(strcmp((char*)frames[2]+28,"AIM:")==0);
     assert(strcmp((char*)frames[3]+28,"PWR:")==0);
+    assert(strcmp((char*)frames[4]+28,"--")==0);
     clear_capture(); assert(ui_update_g()); assert(count==0);
+}
+static void test_power_percentage(void) {
+    ui_status_t s={0};
+    s.status_valid=1; s.robot_id=3; s.power_valid=1; s.power_estimated=1;
+    s.power_limit=80; s.power=40;
+    ui_app_init(); clear_capture(); ui_app_step(&s);
+    assert(strcmp(ui_g_Ungroup_text_power_value->string,"EST 50% (40/80W)")==0);
+    assert(strcmp((char*)frames[4]+28,"EST 50% (40/80W)")==0);
+    assert(ui_g_Ungroup_power->end_x==160);
+    clear_capture(); fail_at=2; s.power=100; s.now_ms=20; ui_app_step(&s);
+    assert(strcmp(ui_g_Ungroup_text_power_value->string,"EST 125% (100/80W)")==0);
+    assert(ui_g_Ungroup_power->end_x==220 && ui_g_Ungroup_power->color==4);
+    assert(ui_g_dirty_string[3]==3); /* 文字包失败，不能清除重发计数。 */
+    clear_capture(); ui_app_step(&s);
+    assert(count==2 && ui_g_dirty_string[3]==2);
+    assert(strcmp((char*)frames[1]+28,"EST 125% (100/80W)")==0);
+    check_frame(1);
+    assert(ui_g_Ungroup_text_power_value->str_length==strlen(ui_g_Ungroup_text_power_value->string));
+    clear_capture(); s.power=0; ui_app_step(&s);
+    assert(strcmp(ui_g_Ungroup_text_power_value->string,"EST 0% (0/80W)")==0);
+    clear_capture(); s.power_limit=0; ui_app_step(&s);
+    assert(strcmp(ui_g_Ungroup_text_power_value->string,"EST -- (0/0W)")==0);
+    assert(ui_g_Ungroup_power->color==8);
+    clear_capture(); s.power_limit=80; s.power_valid=0; ui_app_step(&s);
+    assert(strcmp(ui_g_Ungroup_text_power_value->string,"EST -- (--/80W)")==0);
+    clear_capture(); s.power_valid=1; s.power=NAN; ui_app_step(&s);
+    assert(strcmp(ui_g_Ungroup_text_power_value->string,"EST -- (--/80W)")==0);
+    clear_capture(); s.power=INFINITY; ui_app_step(&s);
+    assert(ui_g_Ungroup_power->color==8);
+    clear_capture(); s.power=-1; ui_app_step(&s);
+    assert(strcmp(ui_g_Ungroup_text_power_value->string,"EST -- (--/80W)")==0);
+    clear_capture(); s.power=40; s.power_estimated=0; ui_app_step(&s);
+    assert(strcmp(ui_g_Ungroup_text_power_value->string,"50% (40/80W)")==0);
 }
 static void test_lifecycle_and_values(void) {
     ui_status_t s={0};
@@ -76,7 +110,7 @@ static void test_lifecycle_and_values(void) {
     s.status_valid=1; s.robot_id=1; ui_app_step(&s); assert(count==0);
     s.robot_id=3; s.telemetry_valid=1; s.heat_limit=100; s.heat=50;
     s.power_valid=1; s.power_limit=80; s.power=40; s.aim_enabled=1;
-    ui_app_step(&s); assert(count==4 && ui_self_id==3);
+    ui_app_step(&s); assert(count==5 && ui_self_id==3);
     clear_capture(); s.now_ms=50; ui_app_step(&s);
     assert(ui_g_Ungroup_shoot_hot->end_x==160 && ui_g_Ungroup_power->end_x==160);
     assert(ui_g_Ungroup_auto_shoot->number==1);
@@ -90,19 +124,19 @@ static void test_lifecycle_and_values(void) {
     assert(ui_g_Ungroup_shoot_hot->color==8 && ui_g_Ungroup_power->color==8);
     clear_capture(); s.status_valid=0; ui_app_step(&s); assert(count==0);
     s.status_valid=1; s.robot_id=105; s.now_ms=200; ui_app_step(&s);
-    assert(count==4 && ui_self_id==105); check_frame(0);
-    clear_capture(); s.redraw=1; ui_app_step(&s); assert(count==4);
-    s.redraw=0; clear_capture(); s.now_ms=1300; ui_app_step(&s); assert(count==4);
-    clear_capture(); s.now_ms=2400; ui_app_step(&s); assert(count==4);
+    assert(count==5 && ui_self_id==105); check_frame(0);
+    clear_capture(); s.redraw=1; ui_app_step(&s); assert(count==5);
+    s.redraw=0; clear_capture(); s.now_ms=1300; ui_app_step(&s); assert(count==5);
+    clear_capture(); s.now_ms=2400; ui_app_step(&s); assert(count==5);
     clear_capture(); s.now_ms=3500; ui_app_step(&s);
     for(unsigned i=0;i<count;i++)assert((frames[i][16]&7)==2);
     s.status_valid=0; ui_app_step(&s); s.status_valid=1;
     clear_capture(); fail_at=1; s.now_ms=4000; ui_app_step(&s); assert(count==0);
     clear_capture(); s.now_ms=4050; ui_app_step(&s); assert(count==0);
-    s.now_ms=5100; ui_app_step(&s); assert(count==4);
+    s.now_ms=5100; ui_app_step(&s); assert(count==5);
 }
 int main(void) {
     assert(sizeof(ui_interface_figure_t)==15 && sizeof(ui_7_frame_t)==120);
-    test_packing_and_retry(); test_scene_creation(); test_lifecycle_and_values();
+    test_packing_and_retry(); test_scene_creation(); test_lifecycle_and_values(); test_power_percentage();
     puts("UI packet, retry, lifecycle and mapping tests: PASS"); return 0;
 }

@@ -98,6 +98,7 @@ u_rm_cm\gimbal_behaviour.o: ../USER/task/INS_task.h
 u_rm_cm\gimbal_behaviour.o: ../USER/task/chassis_task.h
 u_rm_cm\gimbal_behaviour.o: ../USER/task/chassis_behaviour.h
 u_rm_cm\gimbal_behaviour.o: ../USER/task/chassis_power_control.h
+u_rm_cm\gimbal_behaviour.o: ../USER/task/chassis_power_model.h
 u_rm_cm\gimbal_behaviour.o: ../USER/task/detect_task.h
 u_rm_cm\gimbal_behaviour.o: ../USER/task/calibrate_task.h
 u_rm_cm\gimbal_behaviour.o: ../USER/task/servo_task.h

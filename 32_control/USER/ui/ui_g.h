@@ -10,10 +10,10 @@
 
 extern ui_interface_figure_t ui_g_now_figures[6];
 extern uint8_t ui_g_dirty_figure[6];
-extern ui_interface_string_t ui_g_now_strings[3];
-extern uint8_t ui_g_dirty_string[3];
+extern ui_interface_string_t ui_g_now_strings[4];
+extern uint8_t ui_g_dirty_string[4];
 
-extern uint8_t ui_g_max_send_count[9];
+extern uint8_t ui_g_max_send_count[10];
 
 #define ui_g_Ungroup_aim ((ui_interface_line_t*)&(ui_g_now_figures[0]))
 #define ui_g_Ungroup_Rect_shoot1 ((ui_interface_rect_t*)&(ui_g_now_figures[1]))
@@ -25,6 +25,7 @@ extern uint8_t ui_g_max_send_count[9];
 #define ui_g_Ungroup_text_shoot1 (&(ui_g_now_strings[0]))
 #define ui_g_Ungroup_text_shoot2 (&(ui_g_now_strings[1]))
 #define ui_g_Ungroup_text_power (&(ui_g_now_strings[2]))
+#define ui_g_Ungroup_text_power_value (&(ui_g_now_strings[3]))
 
 #define ui_g_Ungroup_aim_max_send_count (ui_g_max_send_count[0])
 #define ui_g_Ungroup_Rect_shoot1_max_send_count (ui_g_max_send_count[1])
@@ -36,6 +37,7 @@ extern uint8_t ui_g_max_send_count[9];
 #define ui_g_Ungroup_text_shoot1_max_send_count (ui_g_max_send_count[6])
 #define ui_g_Ungroup_text_shoot2_max_send_count (ui_g_max_send_count[7])
 #define ui_g_Ungroup_text_power_max_send_count (ui_g_max_send_count[8])
+#define ui_g_Ungroup_text_power_value_max_send_count (ui_g_max_send_count[9])
 
 #ifdef MANUAL_DIRTY
 #define ui_g_Ungroup_aim_dirty (ui_g_dirty_figure[0])
@@ -48,6 +50,7 @@ extern uint8_t ui_g_max_send_count[9];
 #define ui_g_Ungroup_text_shoot1_dirty (ui_g_dirty_string[0])
 #define ui_g_Ungroup_text_shoot2_dirty (ui_g_dirty_string[1])
 #define ui_g_Ungroup_text_power_dirty (ui_g_dirty_string[2])
+#define ui_g_Ungroup_text_power_value_dirty (ui_g_dirty_string[3])
 #endif
 
 int ui_init_g(void);

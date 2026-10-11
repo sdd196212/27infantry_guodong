@@ -7,6 +7,9 @@ u_rm_cm\chassis_power_control.o: ..\USER\task\gimbal_task.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/pid.h
 u_rm_cm\chassis_power_control.o: ../USER/remote.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/user_lib.h
+u_rm_cm\chassis_power_control.o: ..\USER\task\chassis_power_model.h
+u_rm_cm\chassis_power_control.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\chassis_power_control.o: ..\USER\task\referee.h
 u_rm_cm\chassis_power_control.o: ../Inc/main.h
 u_rm_cm\chassis_power_control.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h
 u_rm_cm\chassis_power_control.o: ../Inc/stm32f4xx_hal_conf.h
@@ -15,7 +18,6 @@ u_rm_cm\chassis_power_control.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_h
 u_rm_cm\chassis_power_control.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f4xx.h
 u_rm_cm\chassis_power_control.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f407xx.h
 u_rm_cm\chassis_power_control.o: ../Drivers/CMSIS/Include/core_cm4.h
-u_rm_cm\chassis_power_control.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
 u_rm_cm\chassis_power_control.o: ../Drivers/CMSIS/Include/cmsis_version.h
 u_rm_cm\chassis_power_control.o: ../Drivers/CMSIS/Include/cmsis_compiler.h
 u_rm_cm\chassis_power_control.o: ../Drivers/CMSIS/Include/cmsis_armcc.h
@@ -53,6 +55,8 @@ u_rm_cm\chassis_power_control.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_h
 u_rm_cm\chassis_power_control.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pcd.h
 u_rm_cm\chassis_power_control.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_ll_usb.h
 u_rm_cm\chassis_power_control.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pcd_ex.h
+u_rm_cm\chassis_power_control.o: ..\USER\task\protocol.h
+u_rm_cm\chassis_power_control.o: ..\USER\task\detect_task.h
 u_rm_cm\chassis_power_control.o: ../USER/user_c.h
 u_rm_cm\chassis_power_control.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
 u_rm_cm\chassis_power_control.o: D:\keil\ARM\ARMCC\Bin\..\include\stdarg.h
@@ -115,5 +119,3 @@ u_rm_cm\chassis_power_control.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/AHRS.h
-u_rm_cm\chassis_power_control.o: ..\USER\task\referee.h
-u_rm_cm\chassis_power_control.o: ..\USER\task\protocol.h

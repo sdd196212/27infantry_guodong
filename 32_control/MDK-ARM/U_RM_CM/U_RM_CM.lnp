@@ -44,6 +44,7 @@
 "u_rm_cm\can_receive.o"
 "u_rm_cm\calibrate_task.o"
 "u_rm_cm\chassis_power_control.o"
+"u_rm_cm\chassis_power_model.o"
 "u_rm_cm\chassis_task.o"
 "u_rm_cm\chassis_behaviour.o"
 "u_rm_cm\gimbal_behaviour.o"

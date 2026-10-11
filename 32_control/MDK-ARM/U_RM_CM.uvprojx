@@ -1385,6 +1385,11 @@
               <FilePath>..\USER\task\chassis_power_control.c</FilePath>
             </File>
             <File>
+              <FileName>chassis_power_model.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\USER\task\chassis_power_model.c</FilePath>
+            </File>
+            <File>
               <FileName>chassis_task.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\USER\task\chassis_task.c</FilePath>

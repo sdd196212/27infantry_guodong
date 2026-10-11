@@ -11,7 +11,8 @@ typedef struct ui_status {
     uint8_t robot_id;
     uint8_t status_valid;
     uint8_t telemetry_valid;
-    uint8_t power_valid; /* 独立实测功率有效标志；2026 裁判协议不提供此值。 */
+    uint8_t power_valid; /* 功率来源有效；与热量有效标志独立。 */
+    uint8_t power_estimated; /* 1：模型估计（EST）；0：实测。 */
     uint8_t aim_enabled;
     uint8_t redraw;
     uint16_t heat;

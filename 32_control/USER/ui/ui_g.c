@@ -8,7 +8,7 @@
 #include "ui_g.h"
 
 #define TOTAL_FIGURE 6
-#define TOTAL_STRING 3
+#define TOTAL_STRING 4
 
 ui_interface_figure_t ui_g_now_figures[TOTAL_FIGURE];
 uint8_t ui_g_dirty_figure[TOTAL_FIGURE];
@@ -16,6 +16,7 @@ ui_interface_string_t ui_g_now_strings[TOTAL_STRING];
 uint8_t ui_g_dirty_string[TOTAL_STRING];
 
 uint8_t ui_g_max_send_count[TOTAL_FIGURE + TOTAL_STRING] = {
+    1,
     1,
     1,
     1,
@@ -127,6 +128,19 @@ void ui_prepare_g(void) {
     ui_g_Ungroup_text_power->font_size = 20;
     ui_g_Ungroup_text_power->str_length = 4;
     strcpy(ui_g_Ungroup_text_power->string, "PWR:");
+
+    /* 追加名字 9，保留原有元素的名字与坐标，升级后不会覆盖 HEAT/AIM。 */
+    ui_g_Ungroup_text_power_value->figure_type = 7;
+    ui_g_Ungroup_text_power_value->operate_type = 1;
+    ui_g_Ungroup_text_power_value->layer = 0;
+    ui_g_Ungroup_text_power_value->color = 8;
+    ui_g_Ungroup_text_power_value->start_x = 235;
+    ui_g_Ungroup_text_power_value->start_y = 809;
+    ui_g_Ungroup_text_power_value->width = 2;
+    ui_g_Ungroup_text_power_value->font_size = 18;
+    memset(ui_g_Ungroup_text_power_value->string, 0, sizeof(ui_g_Ungroup_text_power_value->string));
+    ui_g_Ungroup_text_power_value->str_length = 2;
+    strcpy(ui_g_Ungroup_text_power_value->string, "--");
 
     uint32_t idx = 0;
     for (int i = 0; i < TOTAL_FIGURE; i++) {
