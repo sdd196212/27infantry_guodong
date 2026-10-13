@@ -12,7 +12,7 @@ int main(void) {
     shoot_heat_control_update(&c, &t, 0, 1, &out);
     CHECK(out.allow_fire && out.phase == SHOOT_HEAT_PHASE_HIGH);
     NEAR(out.trigger_speed_abs, SHOOT_HEAT_HIGH_SPEED_RPM);
-    CHECK(out.high_rate_time_ms == 950);
+    CHECK(out.high_rate_time_ms == 900);
     shoot_heat_control_update(&c, &t, 951, 1, &out);
     CHECK(out.allow_fire && out.phase == SHOOT_HEAT_PHASE_STABLE);
     NEAR(out.trigger_speed_abs, 420.0f);
@@ -31,6 +31,10 @@ int main(void) {
     shoot_heat_control_update(&c, &t, 4000, 1, &out);
     CHECK(out.allow_fire);
     CHECK(out.trigger_speed_abs == SHOOT_HEAT_MIN_SPEED_RPM);
+    /* 上限 50、冷却 20/s：安全余量 10 点，当前热量 40 时停止。 */
+    t.heat_limit = 50; t.cooling_per_second = 20; t.heat = 40;
+    shoot_heat_control_update(&c, &t, 4001, 1, &out);
+    CHECK(!out.allow_fire && out.trigger_speed_abs == 0.0f);
     puts("Shoot heat controller tests: PASS");
     return 0;
 }

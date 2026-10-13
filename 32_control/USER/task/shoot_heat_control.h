@@ -3,7 +3,8 @@
 
 #include <stdint.h>
 
-#define SHOOT_HEAT_MARGIN 5.0f
+/* 提前停射余量；不能替代逐发预留及裁判反馈延迟补偿。 */
+#define SHOOT_HEAT_MARGIN 10.0f
 #define SHOOT_HEAT_PER_BULLET 10.0f
 #define SHOOT_HEAT_SHOTS_PER_REV 7.0f
 #define SHOOT_HEAT_HIGH_SPEED_RPM 3000.0f
