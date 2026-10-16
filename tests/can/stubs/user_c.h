@@ -11,6 +11,8 @@ typedef struct {
 #define CAN_ID_STD 0U
 #define CAN_RTR_DATA 0U
 #define CAN_RX_FIFO0 0U
+#define HAL_OK 0
+uint32_t HAL_GetTick(void);
 #define CHASSIS_MOTOR1_TOE 1U
 #define YAW_GIMBAL_MOTOR_TOE 8U
 #define PITCH_GIMBAL_MOTOR_TOE 9U

@@ -51,9 +51,9 @@ D7 = t[7:0]
 
 ## 文件和工程集成
 
-- 新增 `32_control/USER/task/dm_motor.h`
-- 新增 `32_control/USER/task/dm_motor.c`
-- 在 `32_control/MDK-ARM/U_RM_CM.uvprojx` 的 `task` 组加入 `dm_motor.c`
+- 新增独立驱动目录 `32_control/USER/Mydrivers/`
+- 在 `32_control/USER/Mydrivers/` 新增 `dm_motor.h` 和 `dm_motor.c`
+- 在 `32_control/MDK-ARM/U_RM_CM.uvprojx` 的 `Mydrivers` 组加入 `dm_motor.c`
 - 新增 `tests/dm_motor/test_dm_motor.c` 与 `tests/dm_motor/run.ps1`，使用现有 MinGW 主机测试约定和 HAL stub
 
 ## 验证

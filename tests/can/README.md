@@ -5,13 +5,11 @@ These tests compile the production CAN_receive.c with a minimal HAL boundary ada
 From the repository root in PowerShell, use a complete MinGW GCC installation (or replace the compiler path):
 
 ```powershell
-$canTestExe = Join-Path $env:TEMP '27infantry-can-tests.exe'
-& 'D:\clion\CLion 2025.2.4\bin\mingw\bin\gcc.exe' -std=c99 -Wall -Wextra -Werror -I tests/can/stubs -I 32_control/USER/task tests/can/test_can.c 32_control/USER/task/CAN_receive.c -o $canTestExe
-if ($LASTEXITCODE -ne 0) { throw 'CAN test compilation failed' }
-& $canTestExe
-if ($LASTEXITCODE -ne 0) { throw 'CAN tests failed' }
+& ./tests/can/run.ps1
 ```
 
 The gimbal protocol keeps its existing DLC of 6 and slots: yaw at bytes 0-1 on CAN1, pitch at bytes 2-3 on CAN2. Other slots are zero. Friction/trigger payload order is preserved exactly; this change only moves that frame to CAN2.
+
+The runner also compiles supercap.c and verifies Plus CAN1 TX0x001/RX0x100, payload scaling, rejection of wrong buses/frame types/lengths and HAL failures. Run tests/supercap/run.ps1 for heartbeat and timeout behavior, and tests/power/run.ps1 for extra-budget integration.
 
 Verified 2026-09-18: old implementation fails 13 assertions; updated implementation passes all tests. Keil ARMCC 5 full rebuild passes with 0 errors and 21 warnings, identical to the original warning set.

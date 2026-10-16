@@ -13,6 +13,7 @@ static int16_t output[4];
 static TestTask detection;
 static unsigned referee_registered, ui_registered;
 static uint32_t tick;
+uint32_t HAL_GetTick(void) { return tick; }
 void referee_get_telemetry(referee_telemetry_t *out) {
   memset(out, 0, sizeof(*out));
   out->status_valid=1; out->heat_valid=1; out->heat_limit=1000;

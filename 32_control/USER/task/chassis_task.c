@@ -12,6 +12,8 @@
 #include "chassis_task.h"
 #include "user_c.h"
 #include "chassis_power_control.h"
+#include "supercap.h"
+#include "referee.h"
 
 //云台与底盘的夹角，单位为角度
 fp32 Chassis_Include_angle=0;
@@ -57,6 +59,18 @@ uint32_t chassis_high_water;
 // 底盘运动数据结构体
 chassis_move_t chassis_move;
 
+/* 所有底盘模式及启动等待均发送心跳；只有闭环且遥控在线允许Shift加预算。 */
+static void chassis_supercap_service(uint8_t allow_boost)
+{
+  referee_telemetry_t telemetry;
+  uint8_t request = allow_boost && !toe_is_error(DBUS_TOE) &&
+      chassis_move.chassis_mode != CHASSIS_VECTOR_RAW &&
+      (chassis_move.chassis_RC->key.v & KEY_PRESSED_OFFSET_SHIFT);
+  referee_get_telemetry(&telemetry);
+  supercap_service(telemetry.now_ms, telemetry.status_valid,
+                   telemetry.chassis_power_limit_w, request);
+}
+
 /**
  * @brief          底盘任务，间隔 CHASSIS_CONTROL_TIME_MS 2ms
  * @param[in]      pvParameters: 空
@@ -71,6 +85,7 @@ void chassis_task(void const *pvParameters)
   // 判断底盘电机是否都在线
   while (toe_is_error(CHASSIS_MOTOR1_TOE) || toe_is_error(CHASSIS_MOTOR2_TOE) || toe_is_error(CHASSIS_MOTOR3_TOE) || toe_is_error(CHASSIS_MOTOR4_TOE) || toe_is_error(DBUS_TOE))
   {
+    chassis_supercap_service(0);
     vTaskDelay(CHASSIS_CONTROL_TIME_MS);
   }
 
@@ -80,6 +95,7 @@ void chassis_task(void const *pvParameters)
     B_Chassis_Set_Mode(&chassis_move);
     // 模式切换数据保存
     B_Chassis_Mode_Change_Control_Transit(&chassis_move);
+    chassis_supercap_service(1);
 
     // 底盘数据更新
     B_Chassis_Feedback_Update(&chassis_move);
@@ -170,6 +186,7 @@ static void B_Chassis_Init(chassis_move_t *chassis_move_init)
   PID_init(&chassis_move_init->chassis_angle_pid, PID_POSITION, chassis_yaw_pid, CHASSIS_FOLLOW_GIMBAL_PID_MAX_OUT, CHASSIS_FOLLOW_GIMBAL_PID_MAX_IOUT);
   // 初始化功率预算历史和诊断；能量反馈由功率模块统一处理。
   chassis_power_control_init();
+  supercap_init();
   // 用一阶滤波代替斜波函数生成
   first_order_filter_init(&chassis_move_init->chassis_cmd_slow_set_vx, CHASSIS_CONTROL_TIME, chassis_x_order_filter);
   first_order_filter_init(&chassis_move_init->chassis_cmd_slow_set_vy, CHASSIS_CONTROL_TIME, chassis_y_order_filter);

@@ -117,3 +117,6 @@ u_rm_cm\chassis_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
 u_rm_cm\chassis_task.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\chassis_task.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\chassis_task.o: ../USER/algorithm/AHRS.h
+u_rm_cm\chassis_task.o: ..\USER\task\supercap.h
+u_rm_cm\chassis_task.o: ..\USER\task\referee.h
+u_rm_cm\chassis_task.o: ..\USER\task\protocol.h

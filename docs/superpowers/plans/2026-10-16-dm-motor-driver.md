@@ -23,7 +23,7 @@
 - Create: `tests/dm_motor/stubs/stm32f4xx_hal.h`
 - Create: `tests/dm_motor/test_dm_motor.c`
 - Create: `tests/dm_motor/run.ps1`
-- Create: `32_control/USER/task/dm_motor.h`
+- Create: `32_control/USER/Mydrivers/dm_motor.h`
 
 **Interfaces:**
 - Produces `dm_motor_model_t`, `dm_motor_limits_t`, `dm_motor_feedback_t`, `dm_motor_t` and pure conversion/codec declarations for Task 2.
@@ -48,8 +48,8 @@
 ### Task 2: Implement codec and bxCAN transport
 
 **Files:**
-- Modify: `32_control/USER/task/dm_motor.h`
-- Create: `32_control/USER/task/dm_motor.c`
+- Modify: `32_control/USER/Mydrivers/dm_motor.h`
+- Create: `32_control/USER/Mydrivers/dm_motor.c`
 
 **Interfaces:**
 - Consumes the declarations and test vectors from Task 1.
@@ -80,11 +80,11 @@
 
 **Interfaces:**
 - Consumes the complete driver from Task 2.
-- Produces a Keil project source entry under the existing `task` group without changing generated HAL files.
+- Produces a Keil project source entry under the dedicated `Mydrivers` group without changing generated HAL files.
 
-- [ ] **Step 1: Add `dm_motor.c` to the `task` group**
+- [ ] **Step 1: Add `dm_motor.c` to the `Mydrivers` group**
 
-  Insert a source entry with `FilePath>../USER/task/dm_motor.c</FilePath>` alongside the existing task sources.
+  Insert a source entry with `FilePath>../USER/Mydrivers/dm_motor.c</FilePath>` in the dedicated Mydrivers group.
 
 - [ ] **Step 2: Validate project references and existing tests**
 

@@ -10,6 +10,7 @@
  */
 #include "CAN_receive.h"
 #include "user_c.h"
+#include "supercap.h"
 
 extern CAN_HandleTypeDef hcan1;
 extern CAN_HandleTypeDef hcan2;
@@ -35,6 +36,20 @@ static CAN_TxHeaderTypeDef friction_tx_message;
 static uint8_t chassis_can_send_data[8];
 static uint8_t friction_can_send_data[8];
 
+uint8_t CAN_cmd_supercap(const uint8_t data[8])
+{
+  CAN_TxHeaderTypeDef header = {0};
+  uint8_t payload[8];
+  uint32_t mailbox;
+  unsigned j;
+  header.StdId = SUPERCAP_TX_ID;
+  header.IDE = CAN_ID_STD;
+  header.RTR = CAN_RTR_DATA;
+  header.DLC = 8;
+  for (j = 0; j < 8; ++j) payload[j] = data[j];
+  return HAL_CAN_AddTxMessage(&hcan1, &header, payload, &mailbox) == HAL_OK;
+}
+
 /**
  * @brief          hal库CAN回调函数,接收电机数据
  * @param[in]      hcan:CAN句柄指针
@@ -46,7 +61,14 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
 
   uint8_t rx_data[8];
 
-  HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx_header, rx_data);
+  if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx_header, rx_data) != HAL_OK) return;
+  if (rx_header.StdId == SUPERCAP_RX_ID)
+  {
+    if (hcan == &hcan1 && rx_header.IDE == CAN_ID_STD &&
+        rx_header.RTR == CAN_RTR_DATA && rx_header.DLC == 8)
+      supercap_receive(rx_data, 8, HAL_GetTick());
+    return;
+  }
 	
 	static uint8_t i = 0;
 	

@@ -2,13 +2,14 @@
  * @file chassis_power_control.c
  * @brief 固定模型功率限制：现有四轮速度 PID -> 功率分配 -> CAN 电流。
  * 算法参考 RM2024-PowerModule 的模型与误差混合分配思想，独立以 C 实现；
- * 不使用其 C++ 设备框架、RLS、2024 等级表或超级电容能量策略。
+ * 不使用其 C++ 设备框架、RLS 或2024等级表；Plus额外预算独立判断。
  */
 #include "chassis_power_control.h"
 #include "referee.h"
 #include "detect_task.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include "supercap.h"
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
@@ -91,6 +92,11 @@ void chassis_power_control(chassis_move_t *chassis)
          * 被误判为“无数据”而回退到 35W。重新初始化才清除该历史值。 */
         debug.budget_w = fminf(CHASSIS_POWER_OFFLINE_W, last_referee_budget_w);
     }
+
+    /* 只增加电机侧预算，发送给Plus的功率上限仍是原始裁判上限。 */
+    debug.supercap_boost_w = supercap_boost_w(telemetry.now_ms,
+        telemetry.status_valid, telemetry.heat_valid, telemetry.chassis_power_limit_w);
+    debug.budget_w += debug.supercap_boost_w;
 
     for (i = 0; i < 4; ++i)
     {

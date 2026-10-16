@@ -120,3 +120,4 @@ u_rm_cm\chassis_power_control.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/AHRS.h
+u_rm_cm\chassis_power_control.o: ..\USER\task\supercap.h

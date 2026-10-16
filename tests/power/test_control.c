@@ -4,6 +4,8 @@
 #include <string.h>
 #include "chassis_power_control.h"
 #include "referee.h"
+#include "supercap.h"
+uint8_t CAN_cmd_supercap(const uint8_t data[8]) { (void)data; return 1; }
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x); exit(1); } } while (0)
 #define NEAR(a,b) CHECK(fabsf((a)-(b))<0.02f)
 static referee_telemetry_t telemetry;
@@ -94,5 +96,30 @@ int main(void)
     CHECK(chassis_power_get_estimate(50, &ui_power));
     CHECK(!chassis_power_get_estimate(51, &ui_power));
     puts("Power adapter: shaft units, buffer budget, stale/zero limits, motor loss, finite current and PID state PASS");
+    {
+        uint8_t cap[8]={1,0,80,50,240,80,0,0};
+        setup(); supercap_init();
+        telemetry.chassis_power_limit_w=120; telemetry.now_ms=100;
+        supercap_service(70,1,120,1); supercap_receive(cap,8,100);
+        supercap_service(100,1,120,1);
+        chassis_power_control(&chassis);
+        NEAR(chassis_power_debug.budget_w,158);
+        CHECK(chassis_power_debug.power_after_w<=158.02f);
+        supercap_service(101,1,120,0); chassis_power_control(&chassis);
+        NEAR(chassis_power_debug.budget_w,108);
+        supercap_service(110,1,120,1);
+        telemetry.buffer_energy_j=0; telemetry.now_ms=110;
+        chassis_power_control(&chassis); NEAR(chassis_power_debug.budget_w,136.4f);
+        telemetry.heat_valid=0; chassis_power_control(&chassis);
+        NEAR(chassis_power_debug.budget_w,35);
+        telemetry.heat_valid=1; telemetry.now_ms=201;
+        supercap_service(201,1,120,1); chassis_power_control(&chassis);
+        NEAR(chassis_power_debug.budget_w,86.4f);
+        telemetry.chassis_power_limit_w=0; chassis_power_control(&chassis);
+        NEAR(chassis_power_debug.budget_w,0);
+        telemetry.status_valid=0; chassis_power_control(&chassis);
+        NEAR(chassis_power_debug.budget_w,0);
+    }
+    puts("Supercap +50W integration, release, stale buffer/RX and zero limit PASS");
     return 0;
 }

@@ -20,7 +20,7 @@
 #define CHASSIS_POWER_ERROR_LOW_RAD_S  15.0f
 #define CHASSIS_POWER_ERROR_HIGH_RAD_S 20.0f
 
-/* 只用裁判缓冲能量收紧预算，不提供超级电容补电/超裁判上限输出。 */
+/* 基础预算由裁判缓冲收紧；Plus可用时由supercap模块提供额外预算。 */
 #define CHASSIS_POWER_LIMIT_MARGIN    0.90f
 #define CHASSIS_POWER_BUFFER_TARGET_J 50.0f
 #define CHASSIS_POWER_BUFFER_KP_W_J   2.0f
@@ -37,6 +37,7 @@ typedef struct {
     float referee_limit_w;
     float buffer_energy_j;
     float budget_w;
+    float supercap_boost_w;
     float power_before_w;
     float power_after_w;
     float requested_current[4];

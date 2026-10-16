@@ -1,10 +1,14 @@
 #include <stdio.h>
 #include <string.h>
 #include "user_c.h"
+#include "supercap.h"
+uint32_t HAL_GetTick(void) { return 50; }
 CAN_HandleTypeDef hcan1 = {1}, hcan2 = {2};
 static struct { unsigned bus; CAN_TxHeaderTypeDef header; uint8_t data[8]; } frames[8];
 static unsigned count, failures;
 static uint32_t feedback_id;
+static uint32_t cap_ide, cap_rtr, cap_dlc=8;
+static int rx_error;
 static uint8_t last_hook;
 #define CHECK(condition) do { if (!(condition)) { printf("FAIL line %d: %s\n", __LINE__, #condition); failures++; } } while (0)
 int HAL_CAN_AddTxMessage(CAN_HandleTypeDef *can, CAN_TxHeaderTypeDef *header, uint8_t *data, uint32_t *mailbox) {
@@ -23,6 +27,12 @@ int HAL_CAN_GetRxMessage(CAN_HandleTypeDef *can, uint32_t fifo, CAN_RxHeaderType
   header->StdId = feedback_id;
   header->DLC = 8;
   memcpy(data, feedback, 8);
+  if (feedback_id == 0x100) {
+    const uint8_t cap[8]={1,1,80,200,222,85,0,0};
+    memcpy(data,cap,8);
+    header->IDE=cap_ide; header->RTR=cap_rtr; header->DLC=cap_dlc;
+  }
+  if (rx_error) return 1;
   return 0;
 }
 void detect_hook(uint8_t index) { last_hook = index; }
@@ -97,7 +107,30 @@ static void test_feedback(void) {
     CHECK(last_hook == i+1);
   }
 }
+static void test_supercap_routing(void) {
+  const uint8_t command[8]={1,0,120,0,0,0,0,0};
+  supercap_feedback_t cap;
+  supercap_init(); count=0;
+  CHECK(CAN_cmd_supercap(command));
+  expect_frame(0,1,0x001,8,command);
+  count=8; CHECK(!CAN_cmd_supercap(command)); count=0;
+  feedback_id=0x100;
+  HAL_CAN_RxFifo0MsgPendingCallback(&hcan2);
+  supercap_get_feedback(50,&cap); CHECK(!cap.online);
+  cap_dlc=7; HAL_CAN_RxFifo0MsgPendingCallback(&hcan1);
+  supercap_get_feedback(50,&cap); CHECK(!cap.online);
+  cap_dlc=8; cap_ide=4; HAL_CAN_RxFifo0MsgPendingCallback(&hcan1);
+  supercap_get_feedback(50,&cap); CHECK(!cap.online);
+  cap_ide=0; cap_rtr=2; HAL_CAN_RxFifo0MsgPendingCallback(&hcan1);
+  supercap_get_feedback(50,&cap); CHECK(!cap.online);
+  cap_rtr=0; rx_error=1; HAL_CAN_RxFifo0MsgPendingCallback(&hcan1);
+  supercap_get_feedback(50,&cap); CHECK(!cap.online);
+  rx_error=0; HAL_CAN_RxFifo0MsgPendingCallback(&hcan1);
+  supercap_get_feedback(50,&cap);
+  CHECK(cap.online && cap.motor_power_w==400 && cap.energy_percent==80);
+}
 int main(void) {
+  test_supercap_routing();
   test_gimbal(); test_friction_chassis(); test_feedback();
   printf("CAN tests: %u failure(s)\n",failures);
   return failures ? 1 : 0;

@@ -28,6 +28,8 @@ typedef struct { uint32_t StdId,ExtId,IDE,RTR,DLC,Timestamp,FilterMatchIndex; } 
 #define CAN_ID_STD 0U
 #define CAN_RTR_DATA 0U
 #define CAN_RX_FIFO0 0U
+#define HAL_OK 0
+uint32_t HAL_GetTick(void);
 int HAL_CAN_AddTxMessage(CAN_HandleTypeDef *,CAN_TxHeaderTypeDef *,uint8_t *,uint32_t *);
 int HAL_CAN_GetRxMessage(CAN_HandleTypeDef *,uint32_t,CAN_RxHeaderTypeDef *,uint8_t *);
 #endif
