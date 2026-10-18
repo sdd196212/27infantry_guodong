@@ -17,6 +17,8 @@
 #include "remote.h"
 
 // pitch 速度环 PID参数以及 PID最大输出，积分输出
+// 注意：pitch 轴已换成达妙 DM-J4340P，速度环输出仍是原 6020 的电流量纲，
+// 在下发力矩前由 PITCH_SPEED_OUT_TO_TORQUE 折算成 Nm，因此原 PID 参数可以沿用。
 
 #define PITCH_SPEED_PID_KP 7500.0f
 
@@ -27,6 +29,12 @@
 #define PITCH_SPEED_PID_MAX_OUT 30000.0f
 
 #define PITCH_SPEED_PID_MAX_IOUT 15000.0f
+
+// pitch 达妙电机力矩上限（Nm），速度环满量程 PITCH_SPEED_PID_MAX_OUT 对应这个力矩。
+// 默认 1.5Nm 与原 6020 满输出接近，先沿用原 PID 参数；想用到达妙更大的力矩，
+// 改大这个值并按比例重调速度环 Kp/KI。校准力矩 GIMBAL_CALI_PITCH_TORQUE 不能超过它。
+#define GIMBAL_PITCH_MAX_TORQUE 1.5f
+#define PITCH_SPEED_OUT_TO_TORQUE (GIMBAL_PITCH_MAX_TORQUE / PITCH_SPEED_PID_MAX_OUT)
 
 
 
@@ -142,13 +150,6 @@
 
 // 云台电机 系统仍任务延时
 #define GIMBAL_CONTROL_TIME 1
-
-/*
- * pitch 轴电机类型：
- *   1 = 达妙 DM-J4340P，校准阶段用 MIT 前馈力矩，反馈走 dm_gimbal_pitch
- *   0 = 原来的 DJI 6020，校准阶段给校准电流，反馈走 0x2FF/0x20A
- */
-#define GIMBAL_PITCH_MOTOR_DM 1
 
 // 云台测试模式 宏定义 0 为不使用测试模式
 #define GIMBAL_TEST_MODE 0

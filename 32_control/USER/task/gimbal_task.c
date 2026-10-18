@@ -149,17 +149,14 @@ gimbal_Aiming_Mode key_content;
 /**
  * @brief
  * @param yaw_can_set_current: yaw(偏航角)设置电流
- * @param pitch_can_set_current: pitch(俯仰角)设置电流
- * @param shoot_can_set_current: 射击电机设置电流
  *
  */
-static int16_t yaw_can_set_current = 0, pitch_can_set_current = 0;
+static int16_t yaw_can_set_current = 0;
 
-#if GIMBAL_PITCH_MOTOR_DM
 /**
  * @brief          判断当前校准步骤是否需要 pitch 达妙电机输出校准力矩
  * @param[in]      gimbal: 云台数据指针
- * @retval         1:需要发送 MIT 校准力矩 0:其它情况
+ * @retval         1:当前处于 pitch 校准步 0:其它情况
  */
 static bool_t gimbal_pitch_cali_torque_step(const gimbal_control_t *gimbal)
 {
@@ -171,7 +168,55 @@ static bool_t gimbal_pitch_cali_torque_step(const gimbal_control_t *gimbal)
   return (gimbal->gimbal_cali.step == GIMBAL_CALI_PITCH_MAX_STEP ||
           gimbal->gimbal_cali.step == GIMBAL_CALI_PITCH_MIN_STEP);
 }
+
+/**
+ * @brief          计算 pitch 达妙电机本周期的前馈力矩指令
+ * @param[in]      gimbal: 云台数据指针
+ * @retval         力矩指令，单位 Nm
+ */
+static fp32 gimbal_pitch_torque_command(const gimbal_control_t *gimbal)
+{
+  const gimbal_motor_t *pitch_motor;
+  fp32 torque;
+
+  if (gimbal == NULL)
+  {
+    return 0.0f;
+  }
+  pitch_motor = &gimbal->gimbal_pitch_motor;
+
+  if (gimbal_pitch_cali_torque_step(gimbal))
+  {
+    // 校准步：behaviour 给出的 raw_cmd_current 直接就是校准力矩（Nm）
+    torque = pitch_motor->raw_cmd_current;
+  }
+  else if (pitch_motor->gimbal_motor_mode == GIMBAL_MOTOR_RAW)
+  {
+    // 无力模式：raw 输出保持 0
+    torque = 0.0f;
+  }
+  else
+  {
+    // 陀螺仪/编码器闭环：速度环输出是原 6020 电流量纲，线性折算成力矩
+    torque = pitch_motor->current_set * PITCH_SPEED_OUT_TO_TORQUE;
+  }
+
+// 俯仰角是否翻转
+#if PITCH_TURN
+  torque = -torque;
 #endif
+
+  if (torque > GIMBAL_PITCH_MAX_TORQUE)
+  {
+    torque = GIMBAL_PITCH_MAX_TORQUE;
+  }
+  else if (torque < -GIMBAL_PITCH_MAX_TORQUE)
+  {
+    torque = -GIMBAL_PITCH_MAX_TORQUE;
+  }
+
+  return torque;
+}
 
 /**
  * @brief          云台任务，间隔 1ms
@@ -228,45 +273,23 @@ void gimbal_task(void const *pvParameters)
 #else
     yaw_can_set_current = gimbal_control.gimbal_yaw_motor.given_current;
 #endif
-// 俯仰角是否翻转
-#if PITCH_TURN
-    pitch_can_set_current = -gimbal_control.gimbal_pitch_motor.given_current;
-#else
-    pitch_can_set_current = gimbal_control.gimbal_pitch_motor.given_current;
-#endif
     // 判断电机是否在线,至少有一个电机在线
     if (!(toe_is_error(YAW_GIMBAL_MOTOR_TOE) && toe_is_error(PITCH_GIMBAL_MOTOR_TOE)))
     {
       // 电机连接出错
       if (toe_is_error(DBUS_TOE))
       {
-#if GIMBAL_PITCH_MOTOR_DM
-        // 遥控器掉线立即卸掉 pitch 校准力矩，避免达妙电机继续出力
+        // 遥控器掉线立即卸掉 pitch 力矩，避免达妙电机继续出力
         (void)dm_gimbal_pitch_disable();
-#endif
         // 发送0电流
-        CAN_cmd_gimbal(0, 0, 0);
+        CAN_cmd_gimbal(0);
       }
       else
       {
-#if GIMBAL_PITCH_MOTOR_DM
-        if (gimbal_pitch_cali_torque_step(&gimbal_control))
-        {
-          // pitch 达妙电机：此时 raw_cmd_current 是 MIT 前馈力矩（Nm），
-          // 0x2FF 的 pitch 电流槽留 0，不再给已拆掉的 6020 发电流。
-          (void)dm_gimbal_pitch_cali_torque(gimbal_control.gimbal_pitch_motor.raw_cmd_current);
-          CAN_cmd_gimbal(yaw_can_set_current, 0, 0);
-        }
-        else
-        {
-          // 其它模式暂仍走原 6020 电流通道，pitch 达妙电机保持失能
-          (void)dm_gimbal_pitch_disable();
-          CAN_cmd_gimbal(yaw_can_set_current, pitch_can_set_current, 0);
-        }
-#else
-        // 发送计算电流值
-        CAN_cmd_gimbal(yaw_can_set_current, pitch_can_set_current, 0);
-#endif
+        // pitch 轴已完全由达妙 DM-J4340P 驱动：闭环/校准/无力都通过 MIT 前馈力矩下发
+        (void)dm_gimbal_pitch_set_torque(gimbal_pitch_torque_command(&gimbal_control));
+        // yaw 仍是 6020，通过 0x2FF 电流帧控制
+        CAN_cmd_gimbal(yaw_can_set_current);
       }
 		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.motor_gyro,gimbal_control.gimbal_pitch_motor.motor_gyro_set);                                                                                                                      
 		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.relative_angle,gimbal_control.gimbal_pitch_motor.relative_angle_set);    
@@ -512,13 +535,9 @@ static void gimbal_init(gimbal_control_t *init)
   // 电机数据指针获取
   // 偏航角数据
   init->gimbal_yaw_motor.gimbal_motor_measure = get_yaw_gimbal_motor_measure_point();
-  // 俯仰角数据：pitch 换成达妙 DM-J4340P 后，反馈由 MIT 帧解析后换算成 motor_measure_t
-#if GIMBAL_PITCH_MOTOR_DM
+  // 俯仰角数据：pitch 轴为达妙 DM-J4340P，反馈由 MIT 帧解析后换算成 motor_measure_t
   (void)dm_gimbal_pitch_init();
   init->gimbal_pitch_motor.gimbal_motor_measure = dm_gimbal_pitch_measure();
-#else
-  init->gimbal_pitch_motor.gimbal_motor_measure = get_pitch_gimbal_motor_measure_point();
-#endif
 
   // 陀螺仪数据
   init->gimbal_INT_angle_point = get_INS_angle_point();

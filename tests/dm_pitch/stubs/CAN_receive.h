@@ -3,6 +3,10 @@
 
 #include "stm32f4xx_hal.h"
 
+/* 与 32_control/USER/task/CAN_receive.h 一致：pitch 达妙电机所在总线。 */
+extern CAN_HandleTypeDef hcan2;
+#define PITCH_CAN hcan2
+
 /* 与 32_control/USER/task/CAN_receive.h 中的电机反馈结构体保持一致。 */
 typedef struct
 {

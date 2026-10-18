@@ -11,10 +11,7 @@
 #include "CAN_receive.h"
 #include "user_c.h"
 #include "supercap.h"
-
-#if GIMBAL_PITCH_MOTOR_DM
 #include "dm_gimbal_pitch.h"
-#endif
 
 extern CAN_HandleTypeDef hcan1;
 extern CAN_HandleTypeDef hcan2;
@@ -30,8 +27,8 @@ extern CAN_HandleTypeDef hcan2;
 /*
 电机数据, 0:底盘电机1 3508电机,  1:底盘电机2 3508电机,2:底盘电机3 3508电机,3:底盘电机4 3508电机;
 	4:摩擦轮右侧电机 3508电机; 5:摩擦轮左侧电机 3508电机; 6:拨弹电机 2006电机; 
-	7:yaw云台电机 6020电机; 8:pitch云台电机 6020电机*/
-static motor_measure_t motor_chassis[9];
+	7:yaw云台电机 6020电机。pitch 轴改为达妙 DM-J4340P，反馈由 dm_gimbal_pitch 管理*/
+static motor_measure_t motor_chassis[8];
 
 static CAN_TxHeaderTypeDef gimbal_tx_message;
 static uint8_t gimbal_can_send_data[8];
@@ -74,8 +71,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
     return;
   }
 
-#if GIMBAL_PITCH_MOTOR_DM
-  /* pitch 已换成达妙 DM-J4340P，反馈帧使用电机本身的标准 ID（CAN2/0x22）。 */
+  /* pitch 轴已换成达妙 DM-J4340P，反馈帧使用电机本身的标准 ID（CAN2/0x22）。 */
   if (hcan == &hcan2 && rx_header.StdId == DM_GIMBAL_PITCH_CAN_ID &&
       rx_header.IDE == CAN_ID_STD && rx_header.RTR == CAN_RTR_DATA &&
       rx_header.DLC == DM_MOTOR_FRAME_LENGTH)
@@ -84,7 +80,6 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
     detect_hook(PITCH_GIMBAL_MOTOR_TOE);
     return;
   }
-#endif
 	
 	static uint8_t i = 0;
 	
@@ -111,13 +106,6 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
 		detect_hook(YAW_GIMBAL_MOTOR_TOE);
 		break;
 	}
-	case CAN_PIT_MOTOR_ID:
-	{
-		// pitch 换成达妙 DM-J4340P 后不再出现 0x20A 帧，这里保留给回退 6020 使用
-		get_motor_measure(&motor_chassis[8], rx_data);
-		detect_hook(PITCH_GIMBAL_MOTOR_TOE);
-		break;
-	}
 	
 
   default:
@@ -128,22 +116,20 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
 }
 
 /**
- * @brief          分别在CAN1发送yaw、CAN2发送pitch，控制帧ID均为0x2FF
+ * @brief          在CAN1发送yaw 6020控制电流，控制帧ID为0x2FF
  * @param[in]      yaw: (0x209) 6020电机控制电流, 范围 [-30000,30000]
- * @param[in]      pitch: (0x20A) 6020电机控制电流, 范围 [-30000,30000]
- * @param[in]      rev: 保留参数，忽略；未使用电机槽位固定为0
+ *                  pitch 轴已改成达妙 DM-J4340P，0x2FF 不再包含 pitch 电流槽
  * @retval         none
  */
-void CAN_cmd_gimbal(int16_t yaw, int16_t pitch, int16_t rev)
+void CAN_cmd_gimbal(int16_t yaw)
 {
   uint32_t send_mail_box;
-  (void)rev; // Reserved for API compatibility; unused motor slots stay zero.
   gimbal_tx_message.StdId = CAN_GIMBAL_ALL_ID;
   gimbal_tx_message.IDE = CAN_ID_STD;
   gimbal_tx_message.RTR = CAN_RTR_DATA;
   gimbal_tx_message.DLC = 0x06;
 
-  // CAN1: yaw (0x209) keeps the first current slot of the 0x2FF frame.
+  // CAN1: yaw (0x209) 占用 0x2FF 帧的第一个电流槽
   gimbal_can_send_data[0] = (yaw >> 8);
   gimbal_can_send_data[1] = yaw;
   gimbal_can_send_data[2] = 0;
@@ -153,14 +139,6 @@ void CAN_cmd_gimbal(int16_t yaw, int16_t pitch, int16_t rev)
   gimbal_can_send_data[6] = 0;
   gimbal_can_send_data[7] = 0;
   HAL_CAN_AddTxMessage(&YAW_CAN, &gimbal_tx_message, gimbal_can_send_data, &send_mail_box);
-
-  // HAL copies the payload into the mailbox before returning.
-  // CAN2: pitch (0x20A) keeps the second current slot of the 0x2FF frame.
-  gimbal_can_send_data[0] = 0;
-  gimbal_can_send_data[1] = 0;
-  gimbal_can_send_data[2] = (pitch >> 8);
-  gimbal_can_send_data[3] = pitch;
-  HAL_CAN_AddTxMessage(&PITCH_CAN, &gimbal_tx_message, gimbal_can_send_data, &send_mail_box);
 }
 
 /**
@@ -251,16 +229,6 @@ void CAN_cmd_Friction(int16_t left,int16_t right,int16_t shoot,int16_t rev)
 const motor_measure_t *get_yaw_gimbal_motor_measure_point(void)
 {
   return &motor_chassis[7];
-}
-
-/**
- * @brief          返回pitch 6020电机数据指针
- * @param[in]      none
- * @retval         电机数据指针
- */
-const motor_measure_t *get_pitch_gimbal_motor_measure_point(void)
-{
-  return &motor_chassis[8];
 }
 
 /**

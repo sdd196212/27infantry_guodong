@@ -3,9 +3,11 @@
 These tests compile the production `dm_gimbal_pitch.c` and `dm_motor.c` against a minimal HAL
 stub. They verify that:
 
-- the first calibration torque call sends the enable command (`0xFC`) once, followed by a MIT
-  frame whose position/velocity/Kp/Kd fields are zero and whose torque field encodes ±0.8 Nm;
-- later torque calls only send MIT frames, and `dm_gimbal_pitch_disable()` sends `0xFD` once;
+- the first torque call sends the enable command (`0xFC`) once, followed by a MIT frame whose
+  position/velocity/Kp/Kd fields are zero and whose torque field encodes the requested Nm value
+  (±0.8 Nm is used by the gimbal calibration);
+- later torque calls only send MIT frames, so closed-loop control can call it every cycle, and
+  `dm_gimbal_pitch_disable()` sends `0xFD` once;
 - 8-byte MIT feedback is converted to the 0..8191 `ecd` used by the existing gimbal calibration
   (`2π/8192`) plus `speed_rpm` and MOS temperature;
 - a motor error code clears the enabled flag so the next torque call re-enables the motor;

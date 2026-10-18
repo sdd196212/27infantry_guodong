@@ -58,25 +58,20 @@ static void expect_frame(unsigned index, unsigned bus, unsigned id, unsigned dlc
 }
 static void test_gimbal(void) {
   const uint8_t yaw[8] = {0x12,0x34,0,0,0,0,0,0};
-  const uint8_t pitch[8] = {0,0,0xFE,0xDC,0,0,0,0};
   const uint8_t yaw_negative[8] = {0x8A,0xD0,0,0,0,0,0,0};
-  const uint8_t pitch_positive[8] = {0,0,0x75,0x30,0,0,0,0};
   const uint8_t zero[8] = {0};
   count = 0;
-  CAN_cmd_gimbal(0x1234, -292, 0);
-  CHECK(count == 2);
+  CAN_cmd_gimbal(0x1234);
+  CHECK(count == 1);
   expect_frame(0,1,0x2FF,6,yaw);
-  expect_frame(1,2,0x2FF,6,pitch);
   count = 0;
-  CAN_cmd_gimbal(-30000,30000,123);
-  CHECK(count == 2);
+  CAN_cmd_gimbal(-30000);
+  CHECK(count == 1);
   expect_frame(0,1,0x2FF,6,yaw_negative);
-  expect_frame(1,2,0x2FF,6,pitch_positive);
   count = 0;
-  CAN_cmd_gimbal(0,0,0);
-  CHECK(count == 2);
+  CAN_cmd_gimbal(0);
+  CHECK(count == 1);
   expect_frame(0,1,0x2FF,6,zero);
-  expect_frame(1,2,0x2FF,6,zero);
 }
 static void test_friction_chassis(void) {
   const uint8_t friction[8] = {0x12,0x34,0xFE,0xDC,0x03,0xE8,0,0};
@@ -103,8 +98,7 @@ static void test_feedback(void) {
     {2,0x205,get_friction_rigth_motor_measure_point()},
     {2,0x206,get_friction_left_motor_measure_point()},
     {2,0x207,get_trigger_motor_measure_point()},
-    {1,0x209,get_yaw_gimbal_motor_measure_point()},
-    {2,0x20A,get_pitch_gimbal_motor_measure_point()}
+    {1,0x209,get_yaw_gimbal_motor_measure_point()}
   };
   unsigned i;
   for (i=0; i<sizeof(cases)/sizeof(cases[0]); i++) {

@@ -14,8 +14,9 @@
 #include "struct_typedef.h"
 
 #define CHASSIS_CAN hcan1
-// CAN1: chassis and yaw; CAN2: pitch, friction wheels and trigger.
+// CAN1: chassis and yaw; CAN2: 达妙 pitch 电机, friction wheels and trigger.
 #define YAW_CAN hcan1
+// pitch 达妙 DM-J4340P 所在总线，反馈 ID 由 dm_gimbal_pitch.h 的 DM_GIMBAL_PITCH_CAN_ID 决定
 #define PITCH_CAN hcan2
 #define FRICTION_CAN hcan2
 
@@ -41,7 +42,6 @@ typedef enum
   CAN_GIMBAL_ALL_ID = 0x2FF,
 	
 	CAN_YAW_MOTOR_ID = 0x209,
-  CAN_PIT_MOTOR_ID = 0x20A,
 	
 	
 	
@@ -61,13 +61,12 @@ typedef struct
 } motor_measure_t;
 
 /**
- * @brief          分别在CAN1发送yaw、CAN2发送pitch，控制帧ID均为0x2FF
+ * @brief          在CAN1发送yaw 6020控制电流，控制帧ID为0x2FF
  * @param[in]      yaw: (0x209) 6020电机控制电流, 范围 [-30000,30000]
- * @param[in]      pitch: (0x20A) 6020电机控制电流, 范围 [-30000,30000]
- * @param[in]      rev: 保留参数，忽略；未使用电机槽位固定为0
+ *                  pitch 轴已改成达妙 DM-J4340P，0x2FF 不再包含 pitch 电流槽
  * @retval         none
  */
-extern void CAN_cmd_gimbal(int16_t yaw, int16_t pitch, int16_t rev);
+extern void CAN_cmd_gimbal(int16_t yaw);
 
 /**
  * @brief          发送ID为0x700的CAN包,它会设置3508电机进入快速设置ID
@@ -102,13 +101,6 @@ extern void CAN_cmd_Friction(int16_t left,int16_t right,int16_t shoot,int16_t re
  * @retval         电机数据指针
  */
 extern const motor_measure_t *get_yaw_gimbal_motor_measure_point(void);
-
-/**
- * @brief          返回pitch 6020电机数据指针
- * @param[in]      none
- * @retval         电机数据指针
- */
-extern const motor_measure_t *get_pitch_gimbal_motor_measure_point(void);
 
 /**
  * @brief          返回拨弹电机 2006电机数据指针

@@ -1,6 +1,6 @@
 /*
  * dm_gimbal_pitch 主机测试：验证 pitch 达妙电机的使能/失能时序、
- * MIT 校准力矩帧内容、反馈换算和错误后重新使能。
+ * MIT 前馈力矩帧内容、反馈换算和错误后重新使能。
  */
 #include <stdio.h>
 #include <string.h>
@@ -106,9 +106,9 @@ int main(void)
   CHECK(dm_gimbal_pitch_init() == HAL_OK);
   CHECK(frame_count == 0U);
 
-  /* 2. 第一次给校准力矩：先使能，再发 MIT 纯前馈力矩帧 */
+  /* 2. 第一次出力：先使能，再发 MIT 纯前馈力矩帧 */
   clear_frames();
-  CHECK(dm_gimbal_pitch_cali_torque(0.8f) == HAL_OK);
+  CHECK(dm_gimbal_pitch_set_torque(0.8f) == HAL_OK);
   CHECK(frame_count == 2U);
   CHECK(frame_is_command(0U, 0xFCU));
   CHECK(frames[1].id == DM_GIMBAL_PITCH_CAN_ID);
@@ -119,15 +119,15 @@ int main(void)
     CHECK(memcmp(frames[1].data, expected, 8U) == 0);
   }
 
-  /* 3. 已使能后不再重复发使能帧；负力矩用于反方向校准 */
+  /* 3. 已使能后每个周期只发力矩帧；负力矩用于反方向控制 */
   clear_frames();
-  CHECK(dm_gimbal_pitch_cali_torque(-0.8f) == HAL_OK);
+  CHECK(dm_gimbal_pitch_set_torque(-0.8f) == HAL_OK);
   CHECK(frame_count == 1U);
   CHECK(frames[0].data[6] == 0x07U);
   CHECK(frames[0].data[7] == 0x5BU);
 
   clear_frames();
-  CHECK(dm_gimbal_pitch_cali_torque(0.0f) == HAL_OK);
+  CHECK(dm_gimbal_pitch_set_torque(0.0f) == HAL_OK);
   CHECK(frame_count == 1U);
   CHECK(frames[0].data[6] == 0x07U);
   CHECK(frames[0].data[7] == 0xFFU);
@@ -167,12 +167,12 @@ int main(void)
   CHECK(dm_gimbal_pitch_feedback(feedback, 7U) == HAL_ERROR);
   CHECK(measure->ecd == ecd_before);
 
-  /* 7. 电机自报错误后，下一次校准力矩需要重新使能 */
+  /* 7. 电机自报错误后，下一次出力需要重新使能 */
   build_feedback(feedback, 0x0DU, 0.0f, 0.0f, 0.0f);
   CHECK(dm_gimbal_pitch_feedback(feedback, 8U) == HAL_OK);
 
   clear_frames();
-  CHECK(dm_gimbal_pitch_cali_torque(0.8f) == HAL_OK);
+  CHECK(dm_gimbal_pitch_set_torque(0.8f) == HAL_OK);
   CHECK(frame_count == 2U);
   CHECK(frame_is_command(0U, 0xFCU));
 

@@ -1,11 +1,17 @@
 #include <setjmp.h>
 #include "user_c.h"
 #include "referee.h"
+#include "dm_gimbal_pitch.h"
 extern shoot_control_t shoot_control;
 extern error_t error_list[];
 void MX_FREERTOS_Init(void);
 void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *can);
 CAN_HandleTypeDef hcan1={1},hcan2={2};
+/* CAN_receive.c 里的达妙 pitch 反馈桩：射击测试不关心该电机。 */
+int dm_gimbal_pitch_feedback(const uint8_t *data, uint8_t length) {
+  (void)data; (void)length;
+  return 0;
+}
 int shoot_flag=2;
 static RC_ctrl_t rc;
 static unsigned failures,tx_count;

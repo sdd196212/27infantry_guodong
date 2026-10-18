@@ -2,9 +2,9 @@
  * @file dm_gimbal_pitch.c
  * @brief 云台 pitch 轴达妙 DM-J4340P 电机集成。
  *
- * 校准阶段使用 MIT 模式纯前馈力矩：位置、速度、Kp、Kd 全部为 0，
- * 只有力矩字段生效，因此电机按固定力矩顶到机械限位，由云台校准状态机
- * 通过陀螺仪判断堵转并记录角度/编码值。
+ * pitch 轴的控制、校准和无力模式都使用 MIT 模式纯前馈力矩：位置、速度、Kp、Kd
+ * 全部为 0，只有力矩字段生效。闭环 PID 在 gimbal_task 中算出力矩后通过本模块下发；
+ * 校准阶段由云台校准状态机通过陀螺仪判断堵转并记录角度/编码值。
  */
 #include "dm_gimbal_pitch.h"
 
@@ -80,7 +80,7 @@ HAL_StatusTypeDef dm_gimbal_pitch_init(void)
   return dm_gimbal_pitch_ensure_init();
 }
 
-HAL_StatusTypeDef dm_gimbal_pitch_cali_torque(float torque_nm)
+HAL_StatusTypeDef dm_gimbal_pitch_set_torque(float torque_nm)
 {
   HAL_StatusTypeDef status = dm_gimbal_pitch_ensure_init();
 
@@ -89,10 +89,10 @@ HAL_StatusTypeDef dm_gimbal_pitch_cali_torque(float torque_nm)
     return status;
   }
 
-  /* 达妙电机上电默认失能，校准前先使能一次。 */
+  /* 达妙电机上电默认失能，第一次出力前先使能一次。 */
   if (dm_gimbal_pitch_enabled == 0U)
   {
-    status = dm_motor_enable(&hcan2, &dm_gimbal_pitch_motor);
+    status = dm_motor_enable(&DM_GIMBAL_PITCH_CAN, &dm_gimbal_pitch_motor);
     if (status != HAL_OK)
     {
       return status;
@@ -100,8 +100,8 @@ HAL_StatusTypeDef dm_gimbal_pitch_cali_torque(float torque_nm)
     dm_gimbal_pitch_enabled = 1U;
   }
 
-  /* 纯前馈力矩：位置/速度/Kp/Kd 置零，避免 MIT 位置环与校准力矩叠加。 */
-  return dm_motor_mit_control(&hcan2, &dm_gimbal_pitch_motor,
+  /* 纯前馈力矩：位置/速度/Kp/Kd 置零，避免 MIT 位置环与 PID 输出叠加。 */
+  return dm_motor_mit_control(&DM_GIMBAL_PITCH_CAN, &dm_gimbal_pitch_motor,
                               0.0f, 0.0f, 0.0f, 0.0f, torque_nm);
 }
 
@@ -115,7 +115,7 @@ HAL_StatusTypeDef dm_gimbal_pitch_disable(void)
     return HAL_OK;
   }
 
-  status = dm_motor_disable(&hcan2, &dm_gimbal_pitch_motor);
+  status = dm_motor_disable(&DM_GIMBAL_PITCH_CAN, &dm_gimbal_pitch_motor);
   if (status == HAL_OK)
   {
     dm_gimbal_pitch_enabled = 0U;
