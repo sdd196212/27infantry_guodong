@@ -1459,6 +1459,11 @@
               <FileType>1</FileType>
               <FilePath>..\USER\Mydrivers\dm_motor.c</FilePath>
             </File>
+            <File>
+              <FileName>dm_gimbal_pitch.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\USER\Mydrivers\dm_gimbal_pitch.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

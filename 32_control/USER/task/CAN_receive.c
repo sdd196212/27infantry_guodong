@@ -12,6 +12,10 @@
 #include "user_c.h"
 #include "supercap.h"
 
+#if GIMBAL_PITCH_MOTOR_DM
+#include "dm_gimbal_pitch.h"
+#endif
+
 extern CAN_HandleTypeDef hcan1;
 extern CAN_HandleTypeDef hcan2;
 // 电机数据读取
@@ -69,6 +73,18 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
       supercap_receive(rx_data, 8, HAL_GetTick());
     return;
   }
+
+#if GIMBAL_PITCH_MOTOR_DM
+  /* pitch 已换成达妙 DM-J4340P，反馈帧使用电机本身的标准 ID（CAN2/0x22）。 */
+  if (hcan == &hcan2 && rx_header.StdId == DM_GIMBAL_PITCH_CAN_ID &&
+      rx_header.IDE == CAN_ID_STD && rx_header.RTR == CAN_RTR_DATA &&
+      rx_header.DLC == DM_MOTOR_FRAME_LENGTH)
+  {
+    (void)dm_gimbal_pitch_feedback(rx_data, DM_MOTOR_FRAME_LENGTH);
+    detect_hook(PITCH_GIMBAL_MOTOR_TOE);
+    return;
+  }
+#endif
 	
 	static uint8_t i = 0;
 	
@@ -97,6 +113,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
 	}
 	case CAN_PIT_MOTOR_ID:
 	{
+		// pitch 换成达妙 DM-J4340P 后不再出现 0x20A 帧，这里保留给回退 6020 使用
 		get_motor_measure(&motor_chassis[8], rx_data);
 		detect_hook(PITCH_GIMBAL_MOTOR_TOE);
 		break;

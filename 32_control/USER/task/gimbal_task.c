@@ -15,6 +15,7 @@
 #include "gimbal_task.h"
 
 #include "user_c.h"
+#include "dm_gimbal_pitch.h"
 
 extern TIM_HandleTypeDef htim8;
 
@@ -154,6 +155,24 @@ gimbal_Aiming_Mode key_content;
  */
 static int16_t yaw_can_set_current = 0, pitch_can_set_current = 0;
 
+#if GIMBAL_PITCH_MOTOR_DM
+/**
+ * @brief          判断当前校准步骤是否需要 pitch 达妙电机输出校准力矩
+ * @param[in]      gimbal: 云台数据指针
+ * @retval         1:需要发送 MIT 校准力矩 0:其它情况
+ */
+static bool_t gimbal_pitch_cali_torque_step(const gimbal_control_t *gimbal)
+{
+  if (gimbal == NULL)
+  {
+    return 0;
+  }
+
+  return (gimbal->gimbal_cali.step == GIMBAL_CALI_PITCH_MAX_STEP ||
+          gimbal->gimbal_cali.step == GIMBAL_CALI_PITCH_MIN_STEP);
+}
+#endif
+
 /**
  * @brief          云台任务，间隔 1ms
  * @param[in]      pvParameters: 空
@@ -221,14 +240,33 @@ void gimbal_task(void const *pvParameters)
       // 电机连接出错
       if (toe_is_error(DBUS_TOE))
       {
+#if GIMBAL_PITCH_MOTOR_DM
+        // 遥控器掉线立即卸掉 pitch 校准力矩，避免达妙电机继续出力
+        (void)dm_gimbal_pitch_disable();
+#endif
         // 发送0电流
         CAN_cmd_gimbal(0, 0, 0);
       }
       else
       {
+#if GIMBAL_PITCH_MOTOR_DM
+        if (gimbal_pitch_cali_torque_step(&gimbal_control))
+        {
+          // pitch 达妙电机：此时 raw_cmd_current 是 MIT 前馈力矩（Nm），
+          // 0x2FF 的 pitch 电流槽留 0，不再给已拆掉的 6020 发电流。
+          (void)dm_gimbal_pitch_cali_torque(gimbal_control.gimbal_pitch_motor.raw_cmd_current);
+          CAN_cmd_gimbal(yaw_can_set_current, 0, 0);
+        }
+        else
+        {
+          // 其它模式暂仍走原 6020 电流通道，pitch 达妙电机保持失能
+          (void)dm_gimbal_pitch_disable();
+          CAN_cmd_gimbal(yaw_can_set_current, pitch_can_set_current, 0);
+        }
+#else
         // 发送计算电流值
         CAN_cmd_gimbal(yaw_can_set_current, pitch_can_set_current, 0);
-				
+#endif
       }
 		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.motor_gyro,gimbal_control.gimbal_pitch_motor.motor_gyro_set);                                                                                                                      
 		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.relative_angle,gimbal_control.gimbal_pitch_motor.relative_angle_set);    
@@ -474,8 +512,13 @@ static void gimbal_init(gimbal_control_t *init)
   // 电机数据指针获取
   // 偏航角数据
   init->gimbal_yaw_motor.gimbal_motor_measure = get_yaw_gimbal_motor_measure_point();
-  // 俯仰角数据
+  // 俯仰角数据：pitch 换成达妙 DM-J4340P 后，反馈由 MIT 帧解析后换算成 motor_measure_t
+#if GIMBAL_PITCH_MOTOR_DM
+  (void)dm_gimbal_pitch_init();
+  init->gimbal_pitch_motor.gimbal_motor_measure = dm_gimbal_pitch_measure();
+#else
   init->gimbal_pitch_motor.gimbal_motor_measure = get_pitch_gimbal_motor_measure_point();
+#endif
 
   // 陀螺仪数据
   init->gimbal_INT_angle_point = get_INS_angle_point();
@@ -577,7 +620,8 @@ static void gimbal_feedback_update(gimbal_control_t *feedback_update)
     if (feedback_update == NULL) return;
 
     // ==========================================
-    // 1. Pitch 轴更新 (保持正确)
+    // 1. Pitch 轴更新：本云台机械 pitch 绕机体 X 轴，对应 AHRS 的 roll/X 通道。
+    //    IMU 安装矩阵已经在 INS_task.c 中完成坐标变换，这里不能再次交换到 pitch/Y。
     // ==========================================
     feedback_update->gimbal_pitch_motor.absolute_angle = -(*(feedback_update->gimbal_INT_angle_point + INS_ROLL_ADDRESS_OFFSET));
     

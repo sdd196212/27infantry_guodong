@@ -12,22 +12,13 @@
  */
 
 #include "INS_task.h"
+#include "imu_axis_map.h"
 
 #define IMU_temp_PWM(pwm) imu_pwm_set(pwm) // pwm给定
 
-#define BMI088_BOARD_INSTALL_SPIN_MATRIX \
-  {0.0f, 1.0f, 0.0f},                    \
-      {-1.0f, 0.0f, 0.0f},               \
-  {                                      \
-    0.0f, 0.0f, 1.0f                     \
-  }
-
-#define IST8310_BOARD_INSTALL_SPIN_MATRIX \
-  {1.0f, 0.0f, 0.0f},                     \
-      {0.0f, 1.0f, 0.0f},                 \
-  {                                       \
-    0.0f, 0.0f, 1.0f                      \
-  }
+/* BMI088 和 IST8310 使用同一套新的安装坐标变换。 */
+#define BMI088_BOARD_INSTALL_SPIN_MATRIX IMU_BOARD_INSTALL_SPIN_MATRIX
+#define IST8310_BOARD_INSTALL_SPIN_MATRIX IMU_BOARD_INSTALL_SPIN_MATRIX
 
 /**
  * @brief          旋转陀螺仪,加速度计和磁力计,并计算零漂,因为设备有不同安装方式

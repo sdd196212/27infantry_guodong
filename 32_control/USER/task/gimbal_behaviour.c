@@ -133,9 +133,10 @@ static void gimbal_init_control(fp32 *yaw, fp32 *pitch, gimbal_control_t *gimbal
 
 /**
  * @brief          云台校准控制，电机是raw控制，云台先抬起pitch，放下pitch，在正转yaw，最后反转yaw，记录当时的角度和编码值
+ *                 yaw 仍是 6020 电流校准；pitch 已换成达妙 DM-J4340P，输出的是 MIT 前馈力矩（Nm）
  * @author         RM
  * @param[out]     yaw:发送yaw电机的原始值，会直接通过can 发送到电机
- * @param[out]     pitch:发送pitch电机的原始值，会直接通过can 发送到电机
+ * @param[out]     pitch:发送pitch电机的原始值，达妙电机时表示 MIT 前馈力矩，单位 Nm
  * @param[in]      gimbal_control_set:云台数据指针
  * @retval         none
  */
@@ -460,7 +461,8 @@ static void gimbal_cali_control(fp32 *yaw, fp32 *pitch, gimbal_control_t *gimbal
   if (gimbal_control_set->gimbal_cali.step == GIMBAL_CALI_PITCH_MAX_STEP)
   {
 
-    *pitch = GIMBAL_CALI_MOTOR_PITCH_SET;
+    // pitch 轴为达妙 DM-J4340P，这里输出的是 MIT 前馈力矩（Nm），不是 6020 电流
+    *pitch = GIMBAL_CALI_PITCH_TORQUE;
     *yaw = 0;
 
     // 判断陀螺仪数据， 并记录最大最小角度数据
@@ -470,7 +472,7 @@ static void gimbal_cali_control(fp32 *yaw, fp32 *pitch, gimbal_control_t *gimbal
   }
   else if (gimbal_control_set->gimbal_cali.step == GIMBAL_CALI_PITCH_MIN_STEP)
   {
-    *pitch = -GIMBAL_CALI_MOTOR_PITCH_SET;
+    *pitch = -GIMBAL_CALI_PITCH_TORQUE;
     *yaw = 0;
 
     gimbal_cali_gyro_judge(gimbal_control_set->gimbal_pitch_motor.motor_gyro, cali_time, gimbal_control_set->gimbal_cali.min_pitch,

@@ -12,6 +12,8 @@ typedef struct {
 #define CAN_RTR_DATA 0U
 #define CAN_RX_FIFO0 0U
 #define HAL_OK 0
+/* 打开 pitch 达妙电机分支，验证 CAN2/0x22 反馈路由。 */
+#define GIMBAL_PITCH_MOTOR_DM 1
 uint32_t HAL_GetTick(void);
 #define CHASSIS_MOTOR1_TOE 1U
 #define YAW_GIMBAL_MOTOR_TOE 8U

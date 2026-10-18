@@ -143,6 +143,13 @@
 // 云台电机 系统仍任务延时
 #define GIMBAL_CONTROL_TIME 1
 
+/*
+ * pitch 轴电机类型：
+ *   1 = 达妙 DM-J4340P，校准阶段用 MIT 前馈力矩，反馈走 dm_gimbal_pitch
+ *   0 = 原来的 DJI 6020，校准阶段给校准电流，反馈走 0x2FF/0x20A
+ */
+#define GIMBAL_PITCH_MOTOR_DM 1
+
 // 云台测试模式 宏定义 0 为不使用测试模式
 #define GIMBAL_TEST_MODE 0
 
@@ -168,9 +175,12 @@
 #define INIT_YAW_SET 0.0f
 #define INIT_PITCH_SET 0.0f
 
-// 云台校准中值的时候，发送原始电流值，以及堵转时间，通过陀螺仪判断堵转
+// 云台校准中值的时候，发送原始电流值（yaw 6020）或 MIT 前馈力矩（pitch 达妙），
+// 以及堵转时间，通过陀螺仪判断堵转
 #define GIMBAL_CALI_MOTOR_SET 7000
-#define GIMBAL_CALI_MOTOR_PITCH_SET		15000
+// pitch 轴换成达妙 DM-J4340P 后，校准改用 MIT 纯前馈力矩，单位 Nm。
+// PITCH_MAX_STEP 下发 +GIMBAL_CALI_PITCH_TORQUE，PITCH_MIN_STEP 下发负值。
+#define GIMBAL_CALI_PITCH_TORQUE 0.8f
 #define GIMBAL_CALI_STEP_TIME 1000
 #define GIMBAL_CALI_GYRO_LIMIT 0.1f
 

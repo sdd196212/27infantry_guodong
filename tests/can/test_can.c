@@ -10,6 +10,8 @@ static uint32_t feedback_id;
 static uint32_t cap_ide, cap_rtr, cap_dlc=8;
 static int rx_error;
 static uint8_t last_hook;
+static uint8_t dm_pitch_last[8];
+static unsigned dm_pitch_frames;
 #define CHECK(condition) do { if (!(condition)) { printf("FAIL line %d: %s\n", __LINE__, #condition); failures++; } } while (0)
 int HAL_CAN_AddTxMessage(CAN_HandleTypeDef *can, CAN_TxHeaderTypeDef *header, uint8_t *data, uint32_t *mailbox) {
   if (count >= 8) return 1;
@@ -25,17 +27,25 @@ int HAL_CAN_GetRxMessage(CAN_HandleTypeDef *can, uint32_t fifo, CAN_RxHeaderType
   (void)can; (void)fifo;
   memset(header, 0, sizeof(*header));
   header->StdId = feedback_id;
-  header->DLC = 8;
+  header->IDE = cap_ide;
+  header->RTR = cap_rtr;
+  header->DLC = cap_dlc;
   memcpy(data, feedback, 8);
   if (feedback_id == 0x100) {
     const uint8_t cap[8]={1,1,80,200,222,85,0,0};
     memcpy(data,cap,8);
-    header->IDE=cap_ide; header->RTR=cap_rtr; header->DLC=cap_dlc;
   }
   if (rx_error) return 1;
   return 0;
 }
 void detect_hook(uint8_t index) { last_hook = index; }
+/* pitch 达妙驱动在主机测试里的桩：只记录收到的反馈帧。 */
+int dm_gimbal_pitch_feedback(const uint8_t *data, uint8_t length) {
+  if (length != 8U) return 1;
+  memcpy(dm_pitch_last, data, 8U);
+  dm_pitch_frames++;
+  return 0;
+}
 static void expect_frame(unsigned index, unsigned bus, unsigned id, unsigned dlc, const uint8_t *expected) {
   CHECK(index < count);
   if (index >= count) return;
@@ -129,9 +139,39 @@ static void test_supercap_routing(void) {
   supercap_get_feedback(50,&cap);
   CHECK(cap.online && cap.motor_power_w==400 && cap.energy_percent==80);
 }
+static void test_dm_pitch_feedback(void) {
+  /* HAL_CAN_GetRxMessage 桩固定返回这帧 8 字节数据 */
+  const uint8_t expected[8] = {0x12,0x34,0xFF,0xFE,0x03,0xE8,42,0};
+  unsigned before;
+
+  memset(dm_pitch_last, 0, sizeof(dm_pitch_last));
+  dm_pitch_frames = 0U;
+  feedback_id = 0x22U;
+  last_hook = 0xFFU;
+  HAL_CAN_RxFifo0MsgPendingCallback(&hcan2);
+  CHECK(dm_pitch_frames == 1U);
+  CHECK(memcmp(dm_pitch_last, expected, 8U) == 0);
+  CHECK(last_hook == PITCH_GIMBAL_MOTOR_TOE);
+
+  /* 其它总线上的 0x22 不能当成 pitch 达妙反馈 */
+  before = dm_pitch_frames;
+  last_hook = 0xFFU;
+  HAL_CAN_RxFifo0MsgPendingCallback(&hcan1);
+  CHECK(dm_pitch_frames == before);
+  CHECK(last_hook == 0xFFU);
+
+  /* DLC 不是 8 的帧不进入达妙驱动 */
+  cap_dlc = 7U;
+  last_hook = 0xFFU;
+  HAL_CAN_RxFifo0MsgPendingCallback(&hcan2);
+  CHECK(dm_pitch_frames == before);
+  CHECK(last_hook == 0xFFU);
+  cap_dlc = 8U;
+}
 int main(void) {
   test_supercap_routing();
   test_gimbal(); test_friction_chassis(); test_feedback();
+  test_dm_pitch_feedback();
   printf("CAN tests: %u failure(s)\n",failures);
   return failures ? 1 : 0;
 }
