@@ -117,3 +117,5 @@ u_rm_cm\gimbal_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
 u_rm_cm\gimbal_task.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\gimbal_task.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\gimbal_task.o: ../USER/algorithm/AHRS.h
+u_rm_cm\gimbal_task.o: ../USER/Mydrivers/dm_gimbal_pitch.h
+u_rm_cm\gimbal_task.o: ../USER/Mydrivers/dm_motor.h

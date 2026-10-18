@@ -118,3 +118,5 @@ u_rm_cm\can_receive.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\can_receive.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\can_receive.o: ../USER/algorithm/AHRS.h
 u_rm_cm\can_receive.o: ..\USER\task\supercap.h
+u_rm_cm\can_receive.o: ../USER/Mydrivers/dm_gimbal_pitch.h
+u_rm_cm\can_receive.o: ../USER/Mydrivers/dm_motor.h

@@ -58,6 +58,7 @@
 "u_rm_cm\user_task.o"
 "u_rm_cm\test_task.o"
 "u_rm_cm\dm_motor.o"
+"u_rm_cm\dm_gimbal_pitch.o"
 "u_rm_cm\ahrs_middleware.o"
 "u_rm_cm\crc8_crc16.o"
 "u_rm_cm\fifo.o"
