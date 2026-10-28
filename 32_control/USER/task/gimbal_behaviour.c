@@ -37,6 +37,7 @@
  *
  */
 #include "gimbal_behaviour.h"
+#include "gimbal_cali_gyro.h"
 #include "user_c.h"
 
 // 当云台在校准, 设置蜂鸣器频率和强度
@@ -92,7 +93,7 @@ extern uint8_t spin_flag;
  */
 #define gimbal_cali_gyro_judge(gyro, cmd_time, angle_set, angle, ecd_set, ecd, step) \
   {                                                                                  \
-    if ((gyro) < GIMBAL_CALI_GYRO_LIMIT)                                             \
+    if (gimbal_cali_gyro_is_stopped((gyro), GIMBAL_CALI_GYRO_LIMIT))                 \
     {                                                                                \
       (cmd_time)++;                                                                  \
       if ((cmd_time) > GIMBAL_CALI_STEP_TIME)                                        \
