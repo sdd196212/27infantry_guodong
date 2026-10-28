@@ -151,6 +151,14 @@
 // 云台电机 系统仍任务延时
 #define GIMBAL_CONTROL_TIME 1
 
+// 输出斜率限制：每个控制周期命令最多变化 rate * dt，避免目标突变时输出阶跃。
+// 逻辑移植自 YAW_LQR_Controller 工程的 torque_slew：pitch 力矩用 Nm/s，
+// yaw 仍是 6020 电流，用 6020 电流单位/s（满量程 30000）。
+#define GIMBAL_PITCH_TORQUE_SLEW_ENABLE 1
+#define GIMBAL_PITCH_TORQUE_SLEW_RATE_NM_S 100.0f
+#define GIMBAL_YAW_CURRENT_SLEW_ENABLE 1
+#define GIMBAL_YAW_CURRENT_SLEW_RATE 300000.0f
+
 // 云台测试模式 宏定义 0 为不使用测试模式
 #define GIMBAL_TEST_MODE 0
 

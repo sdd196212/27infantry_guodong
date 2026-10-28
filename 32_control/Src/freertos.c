@@ -152,9 +152,10 @@ void MX_FREERTOS_Init(void) {
 //  osThreadDef(cali, calibrate_task, osPriorityNormal, 0, 512);
 //  calibrate_tast_handle = osThreadCreate(osThread(cali), NULL);
 
-  //ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿?
-  osThreadDef(DETECT, detect_task, osPriorityNormal, 0, 256);
-  detect_handle = osThreadCreate(osThread(DETECT), NULL);
+//  //ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿?
+// Comment out this RTOS thread to disable device online detection.
+//  osThreadDef(DETECT, detect_task, osPriorityNormal, 0, 256);
+//  detect_handle = osThreadCreate(osThread(DETECT), NULL);
 
   //ï¿½ï¿½ï¿½ï¿½ÏµÍ³
   osThreadDef(referee, referee_usart_task, osPriorityNormal, 0, 512);

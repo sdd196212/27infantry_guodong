@@ -1495,6 +1495,11 @@
               <FilePath>..\USER\algorithm\pid.c</FilePath>
             </File>
             <File>
+              <FileName>slew_rate_limiter.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\USER\algorithm\slew_rate_limiter.c</FilePath>
+            </File>
+            <File>
               <FileName>AHRS.lib</FileName>
               <FileType>4</FileType>
               <FilePath>..\USER\algorithm\AHRS.lib</FilePath>

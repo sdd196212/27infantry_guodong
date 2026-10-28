@@ -64,6 +64,7 @@
 "u_rm_cm\fifo.o"
 "u_rm_cm\mem_mang4.o"
 "u_rm_cm\pid.o"
+"u_rm_cm\slew_rate_limiter.o"
 "..\USER\algorithm\AHRS.lib"
 "..\USER\algorithm\arm_cortexM4lf_math.lib"
 "u_rm_cm\bmi088_driver.o"

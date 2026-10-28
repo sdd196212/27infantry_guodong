@@ -36,6 +36,9 @@ static void detect_init(uint32_t time);
 
 error_t error_list[ERROR_LIST_LENGHT + 1];
 
+/* Online checks remain off unless detect_task is created and initialized by RTOS. */
+static volatile uint8_t detector_initialized = 0;
+
 #if INCLUDE_uxTaskGetStackHighWaterMark
 uint32_t detect_task_stack;
 #endif
@@ -51,6 +54,7 @@ void detect_task(void const *pvParameters)
     system_time = xTaskGetTickCount();
     // init,初始化
     detect_init(system_time);
+    detector_initialized = 1;
     // wait a time.空闲一段时间
     vTaskDelay(DETECT_TASK_INIT_TIME);
 
@@ -142,7 +146,8 @@ void detect_task(void const *pvParameters)
  */
 bool_t toe_is_error(uint8_t toe)
 {
-    return (error_list[toe].error_exist == 1);
+    return (detector_initialized && toe < ERROR_LIST_LENGHT &&
+            error_list[toe].enable && error_list[toe].error_exist == 1);
 }
 
 /**
@@ -237,6 +242,14 @@ static void detect_init(uint32_t time)
         error_list[i].lost_time = time;
         error_list[i].work_time = time;
     }
+
+    /* This bench setup has no chassis or gimbal motors connected. */
+    error_list[CHASSIS_MOTOR1_TOE].enable = 0;
+    error_list[CHASSIS_MOTOR2_TOE].enable = 0;
+    error_list[CHASSIS_MOTOR3_TOE].enable = 0;
+    error_list[CHASSIS_MOTOR4_TOE].enable = 0;
+    error_list[YAW_GIMBAL_MOTOR_TOE].enable = 0;
+    error_list[PITCH_GIMBAL_MOTOR_TOE].enable = 0;
 
     //    error_list[OLED_TOE].data_is_error_fun = NULL;
     //    error_list[OLED_TOE].solve_lost_fun = OLED_com_reset;

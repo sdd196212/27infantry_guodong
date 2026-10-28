@@ -119,3 +119,4 @@ u_rm_cm\gimbal_task.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\gimbal_task.o: ../USER/algorithm/AHRS.h
 u_rm_cm\gimbal_task.o: ../USER/Mydrivers/dm_gimbal_pitch.h
 u_rm_cm\gimbal_task.o: ../USER/Mydrivers/dm_motor.h
+u_rm_cm\gimbal_task.o: ../USER/algorithm/slew_rate_limiter.h

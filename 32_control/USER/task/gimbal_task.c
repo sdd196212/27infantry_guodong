@@ -16,6 +16,7 @@
 
 #include "user_c.h"
 #include "dm_gimbal_pitch.h"
+#include "slew_rate_limiter.h"
 
 extern TIM_HandleTypeDef htim8;
 
@@ -153,6 +154,10 @@ gimbal_Aiming_Mode key_content;
  */
 static int16_t yaw_can_set_current = 0;
 
+/* 输出斜率限制器：pitch 达妙力矩（Nm/s）和 yaw 6020 电流（电流单位/s）各一个 */
+static slew_rate_limiter_t pitch_torque_slew;
+static slew_rate_limiter_t yaw_current_slew;
+
 /**
  * @brief          判断当前校准步骤是否需要 pitch 达妙电机输出校准力矩
  * @param[in]      gimbal: 云台数据指针
@@ -234,14 +239,7 @@ void gimbal_task(void const *pvParameters)
   // 射击初始化
   shoot_init();
 
-  // 判断电机是否都上线
-  while (toe_is_error(YAW_GIMBAL_MOTOR_TOE) || toe_is_error(PITCH_GIMBAL_MOTOR_TOE))
-  {
-    vTaskDelay(GIMBAL_CONTROL_TIME);
-    // 更新云台数据
-    gimbal_feedback_update(&gimbal_control);
-  }
-		
+  /* Bench shooting tests skip the disconnected yaw and pitch motors. */
 	Key_Bit_Content_Init();
 	
 	
@@ -273,6 +271,7 @@ void gimbal_task(void const *pvParameters)
 #else
     yaw_can_set_current = gimbal_control.gimbal_yaw_motor.given_current;
 #endif
+
     // 判断电机是否在线,至少有一个电机在线
     if (!(toe_is_error(YAW_GIMBAL_MOTOR_TOE) && toe_is_error(PITCH_GIMBAL_MOTOR_TOE)))
     {
@@ -281,13 +280,22 @@ void gimbal_task(void const *pvParameters)
       {
         // 遥控器掉线立即卸掉 pitch 力矩，避免达妙电机继续出力
         (void)dm_gimbal_pitch_disable();
+        // 输出已经归零，同步清掉斜率限制器的历史值，恢复后从 0 开始爬升
+        slew_rate_limiter_reset(&pitch_torque_slew, 0.0f);
+        slew_rate_limiter_reset(&yaw_current_slew, 0.0f);
         // 发送0电流
         CAN_cmd_gimbal(0);
       }
       else
       {
         // pitch 轴已完全由达妙 DM-J4340P 驱动：闭环/校准/无力都通过 MIT 前馈力矩下发
-        (void)dm_gimbal_pitch_set_torque(gimbal_pitch_torque_command(&gimbal_control));
+        fp32 pitch_torque = gimbal_pitch_torque_command(&gimbal_control);
+        // pitch 力矩斜率限制：避免达妙力矩阶跃
+        pitch_torque = slew_rate_limiter_update(&pitch_torque_slew, pitch_torque);
+        (void)dm_gimbal_pitch_set_torque(pitch_torque);
+
+        // yaw 6020 电流斜率限制：避免目标突变时电流阶跃
+        yaw_can_set_current = (int16_t)slew_rate_limiter_update(&yaw_current_slew, (fp32)yaw_can_set_current);
         // yaw 仍是 6020，通过 0x2FF 电流帧控制
         CAN_cmd_gimbal(yaw_can_set_current);
       }
@@ -580,6 +588,14 @@ static void gimbal_init(gimbal_control_t *init)
   init->gimbal_pitch_motor.absolute_angle_set = init->gimbal_pitch_motor.absolute_angle;
   init->gimbal_pitch_motor.relative_angle_set = init->gimbal_pitch_motor.relative_angle;
   init->gimbal_pitch_motor.motor_gyro_set = init->gimbal_pitch_motor.motor_gyro;
+
+  // 输出斜率限制初始化：pitch 力矩 Nm/s，yaw 6020 电流单位/s，周期取 GIMBAL_CONTROL_TIME
+  slew_rate_limiter_init(&pitch_torque_slew,
+                         (GIMBAL_PITCH_TORQUE_SLEW_ENABLE != 0) ? GIMBAL_PITCH_TORQUE_SLEW_RATE_NM_S : 0.0f,
+                         (fp32)GIMBAL_CONTROL_TIME * 0.001f);
+  slew_rate_limiter_init(&yaw_current_slew,
+                         (GIMBAL_YAW_CURRENT_SLEW_ENABLE != 0) ? GIMBAL_YAW_CURRENT_SLEW_RATE : 0.0f,
+                         (fp32)GIMBAL_CONTROL_TIME * 0.001f);
 }
 
 /**
