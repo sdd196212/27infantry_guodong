@@ -134,8 +134,73 @@ static void test_feedback_and_errors(void)
   CHECK(dm_motor_enable(&can1, &motor) == HAL_ERROR);
 }
 
+static void test_8009_current_equivalent_limit(void)
+{
+  dm_motor_t motor;
+  dm_motor_limits_t limits;
+  const float inputs[] = {-1000.0f,-36.1f,-36.0f,-2.0f,0.0f,2.0f,36.0f,36.1f,1000.0f};
+  unsigned i;
+  CHECK(dm_motor_init(&motor, DM_MOTOR_8009P, 4U) == HAL_OK);
+  limits=motor.limits;
+  limits.torque_min=-54.0f; limits.torque_max=54.0f;
+  CHECK(dm_motor_set_limits(&motor,&limits)==HAL_OK);
+  for(i=0;i<sizeof(inputs)/sizeof(inputs[0]);++i) {
+    unsigned raw;
+    float actual, expected=inputs[i];
+    if(expected>36.0f)expected=36.0f;
+    if(expected< -36.0f)expected=-36.0f;
+    clear_frame();
+    CHECK(dm_motor_mit_control(&can1,&motor,0,0,0,0,inputs[i])==HAL_OK);
+    CHECK(send_count==1U);
+    raw=((unsigned)(last_data[6]&15U)<<8)|last_data[7];
+    actual=(float)raw*108.0f/4095.0f-54.0f;
+    CHECK(actual>=-36.0f && actual<=36.0f);
+    CHECK(fabsf(actual-expected)<0.027f);
+  }
+  /* An output ceiling must never rescale protocol mapping or feedback. */
+  CHECK(motor.limits.torque_min==-54.0f && motor.limits.torque_max==54.0f);
+}
+
+static void test_4340_24v_current_equivalent_limit(void)
+{
+  dm_motor_t motor;
+  dm_motor_limits_t limits;
+  /* 8 A peak * 90% * nominal 3 Nm/A = 21.6 Nm. */
+  const struct { float input, expected; } cases[] = {
+    {-1000.0f,-21.6f}, {-21.7f,-21.6f}, {-21.6f,-21.6f},
+    {-21.5f,-21.5f}, {-2.0f,-2.0f}, {0.0f,0.0f}, {2.0f,2.0f},
+    {21.5f,21.5f}, {21.6f,21.6f}, {21.7f,21.6f}, {1000.0f,21.6f}
+  };
+  unsigned i;
+  CHECK(dm_motor_init(&motor, DM_MOTOR_4340P, 0x22U)==HAL_OK);
+  limits=motor.limits;
+  limits.torque_min=-54.0f; limits.torque_max=54.0f;
+  CHECK(dm_motor_set_limits(&motor,&limits)==HAL_OK);
+  for(i=0;i<sizeof(cases)/sizeof(cases[0]);++i) {
+    unsigned raw;
+    float actual;
+    clear_frame();
+    CHECK(dm_motor_mit_control(&can1,&motor,0,0,0,0,cases[i].input)==HAL_OK);
+    CHECK(send_count==1U);
+    raw=((unsigned)(last_data[6]&15U)<<8)|last_data[7];
+    actual=(float)raw*108.0f/4095.0f-54.0f;
+    CHECK(actual>=-21.6f && actual<=21.6f);
+    CHECK(fabsf(actual-cases[i].expected)<0.027f);
+  }
+  CHECK(motor.limits.torque_min==-54.0f && motor.limits.torque_max==54.0f);
+  /* The existing, tighter +/-10 Nm mapping must continue to win. */
+  CHECK(dm_motor_init(&motor, DM_MOTOR_4340P, 0x22U)==HAL_OK);
+  clear_frame();
+  CHECK(dm_motor_mit_control(&can1,&motor,0,0,0,0,1000.0f)==HAL_OK);
+  CHECK((last_data[6]&15U)==15U && last_data[7]==255U);
+  CHECK(dm_motor_mit_control(&can1,&motor,0,0,0,0,-1000.0f)==HAL_OK);
+  CHECK((last_data[6]&15U)==0U && last_data[7]==0U);
+}
+
 int main(void)
 {
+  test_4340_24v_current_equivalent_limit();
+  test_8009_current_equivalent_limit();
   test_models_and_conversion();
   test_mit_frame();
   test_other_commands();

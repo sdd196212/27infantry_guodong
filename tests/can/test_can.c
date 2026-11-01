@@ -58,7 +58,7 @@ static void expect_frame(unsigned index, unsigned bus, unsigned id, unsigned dlc
 }
 static void test_gimbal(void) {
   const uint8_t yaw[8] = {0x12,0x34,0,0,0,0,0,0};
-  const uint8_t yaw_negative[8] = {0x8A,0xD0,0,0,0,0,0,0};
+  const uint8_t yaw_negative[8] = {0x9E,0x58,0,0,0,0,0,0};
   const uint8_t zero[8] = {0};
   count = 0;
   CAN_cmd_gimbal(0x1234);
@@ -162,7 +162,38 @@ static void test_dm_pitch_feedback(void) {
   CHECK(last_hook == 0xFFU);
   cap_dlc = 8U;
 }
+static int current_slot(unsigned slot) {
+  return (int16_t)((uint16_t)frames[0].data[2*slot] << 8 | frames[0].data[2*slot+1]);
+}
+static void test_final_current_limits(void) {
+  const struct { int16_t input, m3508, m6020, m2006; } cases[] = {
+    {-32768,-16000,-25000,-9000}, {-25001,-16000,-25000,-9000},
+    {-25000,-16000,-25000,-9000}, {-16001,-16000,-16001,-9000},
+    {-16000,-16000,-16000,-9000}, {-9001,-9001,-9001,-9000},
+    {-9000,-9000,-9000,-9000}, {-1,-1,-1,-1}, {0,0,0,0}, {1,1,1,1},
+    {9000,9000,9000,9000}, {9001,9001,9001,9000},
+    {16000,16000,16000,9000}, {16001,16000,16001,9000},
+    {25000,16000,25000,9000}, {25001,16000,25000,9000}, {32767,16000,25000,9000}
+  };
+  unsigned i,j;
+  for(i=0;i<sizeof(cases)/sizeof(cases[0]);++i) {
+    int16_t x=cases[i].input;
+    count=0; CAN_cmd_chassis(x,x,x,x);
+    CHECK(count==1);
+    for(j=0;j<4;++j) CHECK(current_slot(j)==cases[i].m3508);
+    count=0; CAN_cmd_Friction(x,x,x,0);
+    CHECK(count==1);
+    CHECK(current_slot(0)==cases[i].m3508);
+    CHECK(current_slot(1)==cases[i].m3508);
+    CHECK(current_slot(2)==cases[i].m2006);
+    CHECK(current_slot(3)==0);
+    count=0; CAN_cmd_gimbal(x);
+    CHECK(count==1); CHECK(current_slot(0)==cases[i].m6020);
+    for(j=1;j<4;++j) CHECK(current_slot(j)==0);
+  }
+}
 int main(void) {
+  test_final_current_limits();
   test_supercap_routing();
   test_gimbal(); test_friction_chassis(); test_feedback();
   test_dm_pitch_feedback();

@@ -9,6 +9,7 @@
  *
  */
 #include "CAN_receive.h"
+#include "motor.h"
 #include "user_c.h"
 #include "supercap.h"
 #include "dm_gimbal_pitch.h"
@@ -115,15 +116,23 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
   }
 }
 
+static int16_t motor_limit_current(int16_t current, int16_t limit)
+{
+  if (current > limit) return limit;
+  if (current < -limit) return (int16_t)-limit;
+  return current;
+}
+
 /**
  * @brief          在CAN1发送yaw 6020控制电流，控制帧ID为0x2FF
- * @param[in]      yaw: (0x209) 6020电机控制电流, 范围 [-30000,30000]
+ * @param[in]      yaw: (0x209) 6020电机控制电流, 范围 [-25000,25000]
  *                  pitch 轴已改成达妙 DM-J4340P，0x2FF 不再包含 pitch 电流槽
  * @retval         none
  */
 void CAN_cmd_gimbal(int16_t yaw)
 {
   uint32_t send_mail_box;
+  yaw = motor_limit_current(yaw, MOTOR_6020_CURRENT_LIMIT);
   gimbal_tx_message.StdId = CAN_GIMBAL_ALL_ID;
   gimbal_tx_message.IDE = CAN_ID_STD;
   gimbal_tx_message.RTR = CAN_RTR_DATA;
@@ -167,15 +176,19 @@ void CAN_cmd_chassis_reset_ID(void)
 
 /**
  * @brief          发送电机控制电流(0x201,0x202,0x203,0x204)
- * @param[in]      motor1: (0x201) 3508电机控制电流, 范围 [-16384,16384]
- * @param[in]      motor2: (0x202) 3508电机控制电流, 范围 [-16384,16384]
- * @param[in]      motor3: (0x203) 3508电机控制电流, 范围 [-16384,16384]
- * @param[in]      motor4: (0x204) 3508电机控制电流, 范围 [-16384,16384]
+ * @param[in]      motor1: (0x201) 3508电机控制电流, 范围 [-16000,16000]
+ * @param[in]      motor2: (0x202) 3508电机控制电流, 范围 [-16000,16000]
+ * @param[in]      motor3: (0x203) 3508电机控制电流, 范围 [-16000,16000]
+ * @param[in]      motor4: (0x204) 3508电机控制电流, 范围 [-16000,16000]
  * @retval         none
  */
 void CAN_cmd_chassis(int16_t motor1, int16_t motor2, int16_t motor3, int16_t motor4)
 {
   uint32_t send_mail_box;
+  motor1 = motor_limit_current(motor1, MOTOR_3508_CURRENT_LIMIT);
+  motor2 = motor_limit_current(motor2, MOTOR_3508_CURRENT_LIMIT);
+  motor3 = motor_limit_current(motor3, MOTOR_3508_CURRENT_LIMIT);
+  motor4 = motor_limit_current(motor4, MOTOR_3508_CURRENT_LIMIT);
   chassis_tx_message.StdId = CAN_CHASSIS_ALL_ID;
   chassis_tx_message.IDE = CAN_ID_STD;
   chassis_tx_message.RTR = CAN_RTR_DATA;
@@ -194,15 +207,18 @@ void CAN_cmd_chassis(int16_t motor1, int16_t motor2, int16_t motor3, int16_t mot
 
 /**
  * @brief          发送电机控制电流(0x205,0x206,0x207,0x208)
- * @param[in]      friction_left: (0x205) 3508电机控制电流, 范围 [-16384,16384]
- * @param[in]      friction_right: (0x206) 3508电机控制电流, 范围 [-16384,16384]
- * @param[in]      shoot: (0x207) 2006电机控制电流, 范围 [-10000,10000]
+ * @param[in]      friction_left: (0x205) 3508电机控制电流, 范围 [-16000,16000]
+ * @param[in]      friction_right: (0x206) 3508电机控制电流, 范围 [-16000,16000]
+ * @param[in]      shoot: (0x207) 2006电机控制电流, 范围 [-9000,9000]
  * @param[in]      rev: (0x208) 保留，电机控制电流
  * @retval         none
  */
 void CAN_cmd_Friction(int16_t left,int16_t right,int16_t shoot,int16_t rev)
 {
 	uint32_t send_mail_box;
+  left = motor_limit_current(left, MOTOR_3508_CURRENT_LIMIT);
+  right = motor_limit_current(right, MOTOR_3508_CURRENT_LIMIT);
+  shoot = motor_limit_current(shoot, MOTOR_2006_CURRENT_LIMIT);
   friction_tx_message.StdId = CAN_Friction_ALL_ID;
   friction_tx_message.IDE = CAN_ID_STD;
   friction_tx_message.RTR = CAN_RTR_DATA;

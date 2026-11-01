@@ -76,7 +76,10 @@ HAL_StatusTypeDef dm_motor_enable(CAN_HandleTypeDef *hcan, const dm_motor_t *mot
 HAL_StatusTypeDef dm_motor_disable(CAN_HandleTypeDef *hcan, const dm_motor_t *motor);
 HAL_StatusTypeDef dm_motor_save_zero(CAN_HandleTypeDef *hcan, const dm_motor_t *motor);
 
-/* MIT 五参数控制：位置、速度、Kp、Kd、前馈力矩。 */
+/* MIT 五参数控制：位置、速度、Kp、Kd、前馈力矩。
+ * 4340 / 8009 的前馈力矩另受 motor.h 的电流等效限幅约束；协议映射范围保持不变。
+ * 此限制不包含电调内部 PD 产生的力矩，位置/速度模式也不带电流字段。
+ */
 HAL_StatusTypeDef dm_motor_mit_control(CAN_HandleTypeDef *hcan, const dm_motor_t *motor,
                                        float position, float velocity, float kp, float kd, float torque);
 

@@ -22,7 +22,7 @@ HAL_StatusTypeDef dm_gimbal_pitch_init(void);
 
 /*
  * 输出前馈力矩：首次调用先发送使能命令，随后按控制周期持续发送 MIT 力矩帧。
- * torque_nm 为输出端力矩，单位 Nm，符号决定转动方向；调用方负责限幅。
+ * torque_nm 为输出端力矩，单位 Nm，符号决定转动方向；驱动打包前执行 motor.h 的总限幅。
  */
 HAL_StatusTypeDef dm_gimbal_pitch_set_torque(float torque_nm);
 

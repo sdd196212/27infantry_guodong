@@ -1,4 +1,5 @@
 #include "dm_motor.h"
+#include "motor.h"
 
 #include <string.h>
 
@@ -173,7 +174,25 @@ HAL_StatusTypeDef dm_motor_mit_control(CAN_HandleTypeDef *hcan, const dm_motor_t
   velocity_raw = dm_float_to_uint(velocity, motor->limits.velocity_min, motor->limits.velocity_max, 12U);
   kp_raw = dm_float_to_uint(kp, motor->limits.kp_min, motor->limits.kp_max, 12U);
   kd_raw = dm_float_to_uint(kd, motor->limits.kd_min, motor->limits.kd_max, 12U);
-  torque_raw = dm_float_to_uint(torque, motor->limits.torque_min, motor->limits.torque_max, 12U);
+  {
+    float limit;
+    switch (motor->model)
+    {
+      case DM_MOTOR_4340P: limit = MOTOR_DM4340_TORQUE_LIMIT_NM; break;
+      case DM_MOTOR_8009P: limit = MOTOR_DM8009_TORQUE_LIMIT_NM; break;
+      default: return HAL_ERROR;
+    }
+    /* 输出限幅独立于 MIT 映射范围；不能缩放 T_MAX，否则接收端会解码成错误力矩。 */
+    if (!(limit > 0.0f) || motor->limits.torque_min > limit ||
+        motor->limits.torque_max < -limit || torque != torque) return HAL_ERROR;
+    torque = dm_clamp(torque, -limit, limit);
+    torque_raw = dm_float_to_uint(torque, motor->limits.torque_min, motor->limits.torque_max, 12U);
+    /* 12 位量化向零侧收紧边界，避免负向截断使发送值越过电流上限。 */
+    if (dm_uint_to_float(torque_raw, motor->limits.torque_min, motor->limits.torque_max, 12U) < -limit)
+      ++torque_raw;
+    if (dm_uint_to_float(torque_raw, motor->limits.torque_min, motor->limits.torque_max, 12U) > limit)
+      --torque_raw;
+  }
 
   data[0] = (uint8_t)(position_raw >> 8);
   data[1] = (uint8_t)position_raw;
