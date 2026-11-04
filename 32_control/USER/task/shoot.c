@@ -88,10 +88,12 @@ int16_t shoot_control_loop(void)
 
 #if SHOOT_DEBUG_PRINT
   /* 仅在明确打开调试宏时编译；不能让 1 ms 控制循环执行阻塞 printf。 */
-  printf("%f,%f,%f,%f\n",shoot_control.motor_fric[0].speed_set,
-         (fp32)shoot_control.motor_fric[0].fric_motor_measure->speed_rpm,
-         shoot_control.trigger_speed_set,
-         (fp32)shoot_control.shoot_motor_measure->speed_rpm);
+  printf("%f,%f,%f,%f,%f\n",
+         (fp32)shoot_control.given_current,
+         (fp32)shoot_control.speed_set,
+         (fp32)shoot_control.shoot_motor_measure->given_current,
+         (fp32)shoot_control.shoot_motor_measure->speed_rpm,
+         (fp32)shoot_control.trigger_motor_pid.Iout);
 #endif
 
   if (shoot_control.shoot_state == SHOOT_STATE_KEY_MOUSE ||

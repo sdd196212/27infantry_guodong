@@ -27,7 +27,7 @@
  * USART6 的普通优先级接收任务无法运行。需要调试时应改为低频、独立任务输出。
  */
 #ifndef SHOOT_DEBUG_PRINT
-#define SHOOT_DEBUG_PRINT 0
+#define SHOOT_DEBUG_PRINT 1
 #endif
 
 /* 编码器反馈换算。 */
@@ -42,7 +42,7 @@
  * 普通拨弹与三连发分别配置负向转速；堵转反转统一取普通拨弹转速的相反数。
  */
 #define FRIC_SPEED_RPM 6500.0f
-#define TRIGGER_SPEED_RPM (1400.0f)
+#define TRIGGER_SPEED_RPM (3000.0f)
 #define TRIGGER_BURST_SPEED_RPM (3000.0f) /* 仅三连发正常拨弹使用，反转恢复后继续使用。 */
 
 /* 微动开关低电平有效：按下表示上膛，释放表示完成一发。 */
@@ -65,9 +65,9 @@
  * 原 Kp/Ki/Kd 均乘以 0.002908882086657216，保持相同误差对应的电流。
  * MAX_OUT/MAX_IOUT 是 CAN 电流指令限幅，不是转速上下限，继续保留。
  */
-#define TRIGGER_SPEED_PID_KP 2.5f
-#define TRIGGER_SPEED_PID_KI 1.0f
-#define TRIGGER_SPEED_PID_KD 0.0f
+#define TRIGGER_SPEED_PID_KP 3.0f
+#define TRIGGER_SPEED_PID_KI 0.5f
+#define TRIGGER_SPEED_PID_KD 0.1f
 #define TRIGGER_BULLET_PID_MAX_OUT 10000.0f
 #define TRIGGER_BULLET_PID_MAX_IOUT 9000.0f
 #define TRIGGER_READY_PID_MAX_OUT 10000.0f

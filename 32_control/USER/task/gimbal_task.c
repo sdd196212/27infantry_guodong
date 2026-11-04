@@ -306,7 +306,7 @@ void gimbal_task(void const *pvParameters)
 		//printf("%f,%f\n",gimbal_control.gimbal_yaw_motor.relative_angle,gimbal_control.gimbal_yaw_motor.relative_angle_set);    
 		//printf("%f,%f\n",gimbal_control.gimbal_yaw_motor.motor_gyro,gimbal_control.gimbal_yaw_motor.motor_gyro_set);
     // printf("%f,%f,%f,%f\n",shoot_control.motor_fric[0].speed_set, shoot_control.motor_fric[0].fric_motor_measure->speed_rpm,
-    //                      shoot_control.trigger_speed_set,       shoot_control.shoot_motor_measure->speed_rpm);  
+    //                      shoot_control.shoot_motor_measure->given_current,       shoot_control.shoot_motor_measure->speed_rpm);  
     }
 
 #if GIMBAL_TEST_MODE
