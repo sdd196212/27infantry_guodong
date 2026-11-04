@@ -15,13 +15,17 @@
 /* pitch 达妙电机型号与所在总线：接在原 pitch 所在的 CAN2 上。 */
 #define DM_GIMBAL_PITCH_MODEL       DM_MOTOR_4340P
 #define DM_GIMBAL_PITCH_CAN         PITCH_CAN
-#define DM_GIMBAL_PITCH_CAN_ID      0x22U
+/* CAN ID controls TX; Master ID independently selects the feedback frame ID. */
+#define DM_GIMBAL_PITCH_CAN_ID      0x09U
+#define DM_GIMBAL_PITCH_MASTER_ID   0x00U
+#define DM_GIMBAL_PITCH_ENABLE_RETRY_MS 100U
 
 /* 初始化电机实例。只做参数初始化，不发送任何 CAN 帧，可重复调用。 */
 HAL_StatusTypeDef dm_gimbal_pitch_init(void);
 
 /*
  * 输出前馈力矩：首次调用先发送使能命令，随后按控制周期持续发送 MIT 力矩帧。
+ * 未收到使能反馈或反馈中断 100 ms 时重发使能；正常持续反馈时不重复使能。
  * torque_nm 为输出端力矩，单位 Nm，符号决定转动方向；驱动打包前执行 motor.h 的总限幅。
  */
 HAL_StatusTypeDef dm_gimbal_pitch_set_torque(float torque_nm);

@@ -245,6 +245,8 @@ void gimbal_task(void const *pvParameters)
 	
   while (1)
   {
+    /* Sample before shoot/control code, so a stopped loop is visible in Watch. */
+    can2_debug_sample();
 		//键盘键位设置模式
 		Key_Bit_Content();
 		

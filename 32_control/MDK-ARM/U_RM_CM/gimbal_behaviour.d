@@ -5,11 +5,12 @@ u_rm_cm\gimbal_behaviour.o: ..\USER\task\gimbal_task.h
 u_rm_cm\gimbal_behaviour.o: ..\USER\task\CAN_receive.h
 u_rm_cm\gimbal_behaviour.o: ../USER/algorithm/pid.h
 u_rm_cm\gimbal_behaviour.o: ../USER/remote.h
+u_rm_cm\gimbal_behaviour.o: ..\USER\task\gimbal_cali_gyro.h
+u_rm_cm\gimbal_behaviour.o: D:\keil\ARM\ARMCC\Bin\..\include\math.h
 u_rm_cm\gimbal_behaviour.o: ../USER/user_c.h
 u_rm_cm\gimbal_behaviour.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
 u_rm_cm\gimbal_behaviour.o: D:\keil\ARM\ARMCC\Bin\..\include\stdarg.h
 u_rm_cm\gimbal_behaviour.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
-u_rm_cm\gimbal_behaviour.o: D:\keil\ARM\ARMCC\Bin\..\include\math.h
 u_rm_cm\gimbal_behaviour.o: ../USER/algorithm/arm_math.h
 u_rm_cm\gimbal_behaviour.o: ../Drivers/CMSIS/Include/core_cm4.h
 u_rm_cm\gimbal_behaviour.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
@@ -81,6 +82,7 @@ u_rm_cm\gimbal_behaviour.o: ../USER/delay.h
 u_rm_cm\gimbal_behaviour.o: ../USER/remote_dma.h
 u_rm_cm\gimbal_behaviour.o: ../USER/user_adc.h
 u_rm_cm\gimbal_behaviour.o: ../USER/user_can.h
+u_rm_cm\gimbal_behaviour.o: ../USER/task/can2_debug.h
 u_rm_cm\gimbal_behaviour.o: ../USER/user_flash.h
 u_rm_cm\gimbal_behaviour.o: ../USER/user_fric.h
 u_rm_cm\gimbal_behaviour.o: ../USER/user_usart.h

@@ -145,6 +145,11 @@ HAL_StatusTypeDef dm_motor_enable(CAN_HandleTypeDef *hcan, const dm_motor_t *mot
   return dm_command(hcan, motor, 0xFCU);
 }
 
+HAL_StatusTypeDef dm_motor_recover(CAN_HandleTypeDef *hcan, const dm_motor_t *motor)
+{
+  return dm_command(hcan, motor, 0xFBU);
+}
+
 HAL_StatusTypeDef dm_motor_disable(CAN_HandleTypeDef *hcan, const dm_motor_t *motor)
 {
   /* 0xFD：失能电机。 */

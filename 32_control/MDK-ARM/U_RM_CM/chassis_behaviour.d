@@ -82,6 +82,7 @@ u_rm_cm\chassis_behaviour.o: ../USER/delay.h
 u_rm_cm\chassis_behaviour.o: ../USER/remote_dma.h
 u_rm_cm\chassis_behaviour.o: ../USER/user_adc.h
 u_rm_cm\chassis_behaviour.o: ../USER/user_can.h
+u_rm_cm\chassis_behaviour.o: ../USER/task/can2_debug.h
 u_rm_cm\chassis_behaviour.o: ../USER/user_flash.h
 u_rm_cm\chassis_behaviour.o: ../USER/user_fric.h
 u_rm_cm\chassis_behaviour.o: ../USER/user_usart.h

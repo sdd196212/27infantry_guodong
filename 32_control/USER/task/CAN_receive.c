@@ -13,6 +13,9 @@
 #include "user_c.h"
 #include "supercap.h"
 #include "dm_gimbal_pitch.h"
+#include "can2_debug.h"
+
+volatile can2_debug_t can2_debug;
 
 extern CAN_HandleTypeDef hcan1;
 extern CAN_HandleTypeDef hcan2;
@@ -64,6 +67,16 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
   uint8_t rx_data[8];
 
   if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx_header, rx_data) != HAL_OK) return;
+  if (hcan == &hcan2)
+  {
+    unsigned j;
+    can2_debug.raw_rx_count++;
+    can2_debug.raw_rx_id = rx_header.StdId;
+    can2_debug.raw_rx_ide = rx_header.IDE;
+    can2_debug.raw_rx_dlc = rx_header.DLC;
+    for (j = 0U; j < 8U; ++j)
+      can2_debug.raw_rx_data[j] = j < rx_header.DLC ? rx_data[j] : 0U;
+  }
   if (rx_header.StdId == SUPERCAP_RX_ID)
   {
     if (hcan == &hcan1 && rx_header.IDE == CAN_ID_STD &&
@@ -72,13 +85,16 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
     return;
   }
 
-  /* pitch 轴已换成达妙 DM-J4340P，反馈帧使用电机本身的标准 ID（CAN2/0x22）。 */
-  if (hcan == &hcan2 && rx_header.StdId == DM_GIMBAL_PITCH_CAN_ID &&
+  /* DM-J4340P feedback uses Master ID, independently of the command CAN ID. */
+  if (hcan == &hcan2 && rx_header.StdId == DM_GIMBAL_PITCH_MASTER_ID &&
       rx_header.IDE == CAN_ID_STD && rx_header.RTR == CAN_RTR_DATA &&
       rx_header.DLC == DM_MOTOR_FRAME_LENGTH)
   {
-    (void)dm_gimbal_pitch_feedback(rx_data, DM_MOTOR_FRAME_LENGTH);
-    detect_hook(PITCH_GIMBAL_MOTOR_TOE);
+    unsigned j;
+    can2_debug.master_rx_count++;
+    for (j = 0U; j < 8U; ++j) can2_debug.master_rx_data[j] = rx_data[j];
+    if (dm_gimbal_pitch_feedback(rx_data, DM_MOTOR_FRAME_LENGTH) == HAL_OK)
+      detect_hook(PITCH_GIMBAL_MOTOR_TOE);
     return;
   }
 	

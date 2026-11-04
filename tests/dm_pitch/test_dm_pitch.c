@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "dm_gimbal_pitch.h"
+#include "can2_debug.h"
+volatile can2_debug_t can2_debug;
 
 #define MAX_FRAMES 16U
 
@@ -19,6 +21,9 @@ typedef struct
 static captured_frame_t frames[MAX_FRAMES];
 static unsigned frame_count;
 static int failures;
+static HAL_StatusTypeDef send_status = HAL_OK;
+static uint32_t test_tick;
+uint32_t HAL_GetTick(void) { return test_tick; }
 
 CAN_HandleTypeDef hcan2;
 
@@ -27,7 +32,9 @@ HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *hcan,
                                        uint8_t *data,
                                        uint32_t *mailbox)
 {
-  (void)hcan;
+  if (hcan != &hcan2 || header->IDE != CAN_ID_STD || header->RTR != CAN_RTR_DATA)
+    return HAL_ERROR;
+  if (send_status != HAL_OK) return send_status;
   if (mailbox != NULL)
   {
     *mailbox = 0U;
@@ -64,7 +71,7 @@ static int frame_is_command(unsigned index, uint8_t command)
   const captured_frame_t *frame = &frames[index];
   unsigned i;
 
-  if (frame->id != DM_GIMBAL_PITCH_CAN_ID || frame->dlc != 8U)
+  if (frame->id != 0x09U || frame->dlc != 8U)
   {
     return 0;
   }
@@ -86,7 +93,7 @@ static void build_feedback(uint8_t *data, uint8_t error, float position,
   uint32_t velocity_raw = dm_float_to_uint(velocity, -30.0f, 30.0f, 12U);
   uint32_t torque_raw = dm_float_to_uint(torque, -10.0f, 10.0f, 12U);
 
-  data[0] = (uint8_t)((error << 4) | 0U);
+  data[0] = (uint8_t)((error << 4) | 9U);
   data[1] = (uint8_t)(position_raw >> 8);
   data[2] = (uint8_t)position_raw;
   data[3] = (uint8_t)(velocity_raw >> 4);
@@ -111,7 +118,10 @@ int main(void)
   CHECK(dm_gimbal_pitch_set_torque(0.8f) == HAL_OK);
   CHECK(frame_count == 2U);
   CHECK(frame_is_command(0U, 0xFCU));
-  CHECK(frames[1].id == DM_GIMBAL_PITCH_CAN_ID);
+  CHECK(can2_debug.pitch_control_calls == 1U);
+  CHECK(can2_debug.tx_attempts == 2U && can2_debug.tx_queued == 2U);
+  CHECK(can2_debug.enable_queued == 1U && can2_debug.tx_failed == 0U);
+  CHECK(frames[1].id == 0x09U);
   CHECK(frames[1].dlc == 8U);
   {
     /* 位置 0、速度 0、Kp 0、Kd 0、力矩 0.8Nm => 0.8*4095/20 取整后 0x8A3 */
@@ -131,6 +141,37 @@ int main(void)
   CHECK(frame_count == 1U);
   CHECK(frames[0].data[6] == 0x07U);
   CHECK(frames[0].data[7] == 0xFFU);
+
+  /* A queued FC is not motor confirmation. Retry every 100 ms without RX. */
+  test_tick = 99U;
+  clear_frames();
+  CHECK(dm_gimbal_pitch_set_torque(0.0f) == HAL_OK);
+  CHECK(frame_count == 1U);
+  test_tick = 100U;
+  clear_frames();
+  CHECK(dm_gimbal_pitch_set_torque(0.0f) == HAL_OK);
+  CHECK(frame_count == 2U);
+  CHECK(frame_is_command(0U, 0xFCU));
+
+  /* ERR=1 means enabled, not a fault: do not resend FC every cycle. */
+  build_feedback(feedback, 1U, 0.0f, 0.0f, 0.0f);
+  CHECK(dm_gimbal_pitch_feedback(feedback, 8U) == HAL_OK);
+  clear_frames();
+  CHECK(dm_gimbal_pitch_set_torque(0.8f) == HAL_OK);
+  CHECK(frame_count == 1U);
+  CHECK(frames[0].id == 0x09U);
+  CHECK(!frame_is_command(0U, 0xFCU));
+
+  test_tick = 1000U;
+  CHECK(dm_gimbal_pitch_feedback(feedback, 8U) == HAL_OK);
+  clear_frames();
+  CHECK(dm_gimbal_pitch_set_torque(0.0f) == HAL_OK);
+  CHECK(frame_count == 1U);
+  test_tick = 1100U;
+  clear_frames();
+  CHECK(dm_gimbal_pitch_set_torque(0.0f) == HAL_OK);
+  CHECK(frame_count == 2U);
+  CHECK(frame_is_command(0U, 0xFCU));
 
   /* 4. 失能只发一次 */
   clear_frames();
@@ -167,12 +208,61 @@ int main(void)
   CHECK(dm_gimbal_pitch_feedback(feedback, 7U) == HAL_ERROR);
   CHECK(measure->ecd == ecd_before);
 
-  /* 7. 电机自报错误后，下一次出力需要重新使能 */
+  /* 7. CAN timeout requires FB clear, FC enable, then MIT torque. */
   build_feedback(feedback, 0x0DU, 0.0f, 0.0f, 0.0f);
   CHECK(dm_gimbal_pitch_feedback(feedback, 8U) == HAL_OK);
 
   clear_frames();
   CHECK(dm_gimbal_pitch_set_torque(0.8f) == HAL_OK);
+  CHECK(frame_count == 3U);
+  CHECK(frame_is_command(0U, 0xFBU));
+  CHECK(frame_is_command(1U, 0xFCU));
+  CHECK(frames[2].id == 0x09U);
+
+  /* Failed recovery must be retried before sending torque. */
+  CHECK(dm_gimbal_pitch_feedback(feedback, 8U) == HAL_OK);
+  clear_frames();
+  send_status = HAL_ERROR;
+  CHECK(dm_gimbal_pitch_set_torque(0.8f) == HAL_ERROR);
+  CHECK(frame_count == 0U);
+  CHECK(can2_debug.tx_failed == 1U && can2_debug.last_tx_status == HAL_ERROR);
+  CHECK(can2_debug.last_tx_kind == 0xFBU);
+  send_status = HAL_OK;
+  CHECK(dm_gimbal_pitch_set_torque(0.8f) == HAL_OK);
+  CHECK(frame_count == 3U);
+  CHECK(frame_is_command(0U, 0xFBU));
+  CHECK(frame_is_command(1U, 0xFCU));
+
+  /* A disabled feedback after motor power cycling needs FC again. */
+  build_feedback(feedback, 0U, 0.0f, 0.0f, 0.0f);
+  CHECK(dm_gimbal_pitch_feedback(feedback, 8U) == HAL_OK);
+  clear_frames();
+  CHECK(dm_gimbal_pitch_set_torque(0.8f) == HAL_OK);
+  CHECK(frame_count == 2U);
+  CHECK(frame_is_command(0U, 0xFCU));
+
+  /* Shared Master IDs must not mix feedback from different motors. */
+  ecd_before = measure->ecd;
+  build_feedback(feedback, 1U, 1.0f, 0.0f, 0.0f);
+  feedback[0] = 0x18U;
+  CHECK(dm_gimbal_pitch_feedback(feedback, 8U) == HAL_ERROR);
+  CHECK(measure->ecd == ecd_before);
+  CHECK(dm_gimbal_pitch_feedback(NULL, 8U) == HAL_ERROR);
+
+  /* Retry timing must survive the millisecond tick wrapping. */
+  clear_frames();
+  CHECK(dm_gimbal_pitch_disable() == HAL_OK);
+  test_tick = 0xFFFFFFD0U;
+  clear_frames();
+  CHECK(dm_gimbal_pitch_set_torque(0.0f) == HAL_OK);
+  CHECK(frame_count == 2U);
+  test_tick = 0x33U;
+  clear_frames();
+  CHECK(dm_gimbal_pitch_set_torque(0.0f) == HAL_OK);
+  CHECK(frame_count == 1U);
+  test_tick = 0x34U;
+  clear_frames();
+  CHECK(dm_gimbal_pitch_set_torque(0.0f) == HAL_OK);
   CHECK(frame_count == 2U);
   CHECK(frame_is_command(0U, 0xFCU));
 

@@ -15,6 +15,9 @@
 #define DM_MOTOR_MODE_POSITION     0x100U
 #define DM_MOTOR_MODE_SPEED        0x200U
 #define DM_MOTOR_FRAME_LENGTH      8U
+#define DM_MOTOR_STATE_DISABLED    0x00U
+#define DM_MOTOR_STATE_ENABLED     0x01U
+#define DM_MOTOR_ERROR_CAN_TIMEOUT 0x0DU
 
 /* 支持的达妙电机型号。两种型号默认采用手册中的 MIT 参数范围。 */
 typedef enum
@@ -42,7 +45,7 @@ typedef struct
 typedef struct
 {
   uint8_t id;
-  uint8_t error;
+  uint8_t error; /* Protocol ERR field: 0=disabled, 1=enabled, others=fault. */
   uint16_t position_raw;
   uint16_t velocity_raw;
   uint16_t torque_raw;
@@ -73,6 +76,8 @@ float dm_uint_to_float(uint32_t value, float min, float max, uint8_t bits);
 
 /* 电机管理命令：使能、失能和保存当前位置为零点。 */
 HAL_StatusTypeDef dm_motor_enable(CAN_HandleTypeDef *hcan, const dm_motor_t *motor);
+/* 0xFB clears a fault; callers decide which faults may be recovered. */
+HAL_StatusTypeDef dm_motor_recover(CAN_HandleTypeDef *hcan, const dm_motor_t *motor);
 HAL_StatusTypeDef dm_motor_disable(CAN_HandleTypeDef *hcan, const dm_motor_t *motor);
 HAL_StatusTypeDef dm_motor_save_zero(CAN_HandleTypeDef *hcan, const dm_motor_t *motor);
 

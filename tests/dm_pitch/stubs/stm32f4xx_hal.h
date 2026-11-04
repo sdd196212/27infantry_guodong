@@ -23,6 +23,7 @@ typedef struct {
 
 #define CAN_ID_STD 0U
 #define CAN_RTR_DATA 0U
+uint32_t HAL_GetTick(void);
 
 HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *hcan,
                                        CAN_TxHeaderTypeDef *header,

@@ -1,6 +1,7 @@
 u_rm_cm\can_receive.o: ..\USER\task\CAN_receive.c
 u_rm_cm\can_receive.o: ..\USER\task\CAN_receive.h
 u_rm_cm\can_receive.o: ..\USER\task\struct_typedef.h
+u_rm_cm\can_receive.o: ../USER/Mydrivers/motor.h
 u_rm_cm\can_receive.o: ../USER/user_c.h
 u_rm_cm\can_receive.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
 u_rm_cm\can_receive.o: D:\keil\ARM\ARMCC\Bin\..\include\stdarg.h
@@ -78,6 +79,7 @@ u_rm_cm\can_receive.o: ../USER/remote_dma.h
 u_rm_cm\can_receive.o: ../USER/remote.h
 u_rm_cm\can_receive.o: ../USER/user_adc.h
 u_rm_cm\can_receive.o: ../USER/user_can.h
+u_rm_cm\can_receive.o: ../USER/task/can2_debug.h
 u_rm_cm\can_receive.o: ../USER/user_flash.h
 u_rm_cm\can_receive.o: ../USER/user_fric.h
 u_rm_cm\can_receive.o: ../USER/user_usart.h

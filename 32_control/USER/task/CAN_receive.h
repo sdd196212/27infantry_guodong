@@ -16,7 +16,7 @@
 #define CHASSIS_CAN hcan1
 // CAN1: chassis and yaw; CAN2: 达妙 pitch 电机, friction wheels and trigger.
 #define YAW_CAN hcan1
-// pitch 达妙 DM-J4340P 所在总线，反馈 ID 由 dm_gimbal_pitch.h 的 DM_GIMBAL_PITCH_CAN_ID 决定
+// pitch 达妙 DM-J4340P 所在总线，反馈 ID 由 dm_gimbal_pitch.h 的 DM_GIMBAL_PITCH_MASTER_ID 决定
 #define PITCH_CAN hcan2
 #define FRICTION_CAN hcan2
 

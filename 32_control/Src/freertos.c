@@ -143,19 +143,19 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
 
-  //  // usb数据发�?�任�??
+  //  // usb数据发�?�任�??
   osThreadDef(USBTask, usb_task, osPriorityNormal, 0, 128);
   usb_task_handle = osThreadCreate(osThread(USBTask), NULL);
 
-	//У������������ֹ��������ͻȻ��������У�����?
+	//У������������ֹ��������ͻȻ��������У�����?
   //У������
-//  osThreadDef(cali, calibrate_task, osPriorityNormal, 0, 512);
-//  calibrate_tast_handle = osThreadCreate(osThread(cali), NULL);
+  osThreadDef(cali, calibrate_task, osPriorityNormal, 0, 512);
+  calibrate_tast_handle = osThreadCreate(osThread(cali), NULL);
 
-//  //�������?
+//  //�������?
 // Comment out this RTOS thread to disable device online detection.
-//  osThreadDef(DETECT, detect_task, osPriorityNormal, 0, 256);
-//  detect_handle = osThreadCreate(osThread(DETECT), NULL);
+// osThreadDef(DETECT, detect_task, osPriorityNormal, 0, 256);
+// detect_handle = osThreadCreate(osThread(DETECT), NULL);
 
   //����ϵͳ
   osThreadDef(referee, referee_usart_task, osPriorityNormal, 0, 512);
@@ -165,7 +165,7 @@ void MX_FREERTOS_Init(void) {
   osThreadDef(draw, draw_UI_task, osPriorityBelowNormal, 0, 512);
   draw_handle = osThreadCreate(osThread(draw), NULL);
 
-//  //��Դ�����ͼ����Դ�ٷֱ�?
+//  //��Դ�����ͼ����Դ�ٷֱ�?
 //  osThreadDef(BATTERY_VOLTAGE, battery_voltage_task, osPriorityNormal, 0, 128);
 //  battery_voltage_handle = osThreadCreate(osThread(BATTERY_VOLTAGE), NULL);
 
@@ -189,7 +189,7 @@ void MX_FREERTOS_Init(void) {
 
 // ��������������Ŀǰ���о�δʹ�ã�����ɾ��
 
-//  //�������?
+//  //�������?
 //	osThreadDef(SERVO, servo_task, osPriorityNormal, 0, 128);
 //	servo_task_handle = osThreadCreate(osThread(SERVO), NULL);
 

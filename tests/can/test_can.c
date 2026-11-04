@@ -2,6 +2,7 @@
 #include <string.h>
 #include "user_c.h"
 #include "supercap.h"
+#include "can2_debug.h"
 uint32_t HAL_GetTick(void) { return 50; }
 CAN_HandleTypeDef hcan1 = {1}, hcan2 = {2};
 static struct { unsigned bus; CAN_TxHeaderTypeDef header; uint8_t data[8]; } frames[8];
@@ -12,6 +13,7 @@ static int rx_error;
 static uint8_t last_hook;
 static uint8_t dm_pitch_last[8];
 static unsigned dm_pitch_frames;
+static int dm_pitch_reject;
 #define CHECK(condition) do { if (!(condition)) { printf("FAIL line %d: %s\n", __LINE__, #condition); failures++; } } while (0)
 int HAL_CAN_AddTxMessage(CAN_HandleTypeDef *can, CAN_TxHeaderTypeDef *header, uint8_t *data, uint32_t *mailbox) {
   if (count >= 8) return 1;
@@ -41,7 +43,7 @@ int HAL_CAN_GetRxMessage(CAN_HandleTypeDef *can, uint32_t fifo, CAN_RxHeaderType
 void detect_hook(uint8_t index) { last_hook = index; }
 /* pitch 达妙驱动在主机测试里的桩：只记录收到的反馈帧。 */
 int dm_gimbal_pitch_feedback(const uint8_t *data, uint8_t length) {
-  if (length != 8U) return 1;
+  if (length != 8U || dm_pitch_reject) return 1;
   memcpy(dm_pitch_last, data, 8U);
   dm_pitch_frames++;
   return 0;
@@ -140,19 +142,25 @@ static void test_dm_pitch_feedback(void) {
 
   memset(dm_pitch_last, 0, sizeof(dm_pitch_last));
   dm_pitch_frames = 0U;
-  feedback_id = 0x22U;
+  can2_debug.raw_rx_count = 0U;
+  can2_debug.master_rx_count = 0U;
+  feedback_id = 0x00U;
   last_hook = 0xFFU;
   HAL_CAN_RxFifo0MsgPendingCallback(&hcan2);
   CHECK(dm_pitch_frames == 1U);
   CHECK(memcmp(dm_pitch_last, expected, 8U) == 0);
   CHECK(last_hook == PITCH_GIMBAL_MOTOR_TOE);
+  CHECK(can2_debug.raw_rx_count == 1U && can2_debug.raw_rx_id == 0U);
+  CHECK(can2_debug.master_rx_count == 1U);
+  CHECK(can2_debug.master_rx_data[0] == expected[0]);
 
-  /* 其它总线上的 0x22 不能当成 pitch 达妙反馈 */
+  /* The same ID on another bus must not become pitch feedback. */
   before = dm_pitch_frames;
   last_hook = 0xFFU;
   HAL_CAN_RxFifo0MsgPendingCallback(&hcan1);
   CHECK(dm_pitch_frames == before);
   CHECK(last_hook == 0xFFU);
+  CHECK(can2_debug.raw_rx_count == 1U && can2_debug.master_rx_count == 1U);
 
   /* DLC 不是 8 的帧不进入达妙驱动 */
   cap_dlc = 7U;
@@ -161,6 +169,30 @@ static void test_dm_pitch_feedback(void) {
   CHECK(dm_pitch_frames == before);
   CHECK(last_hook == 0xFFU);
   cap_dlc = 8U;
+  CHECK(can2_debug.raw_rx_count == 2U && can2_debug.raw_rx_dlc == 7U);
+  CHECK(can2_debug.raw_rx_data[7] == 0U && can2_debug.master_rx_count == 1U);
+
+  feedback_id = 0x22U;
+  HAL_CAN_RxFifo0MsgPendingCallback(&hcan2);
+  CHECK(dm_pitch_frames == before);
+  CHECK(last_hook == 0xFFU);
+  feedback_id = 0x09U;
+  HAL_CAN_RxFifo0MsgPendingCallback(&hcan2);
+  CHECK(dm_pitch_frames == before);
+  CHECK(last_hook == 0xFFU);
+  feedback_id = 0x00U;
+  cap_ide = 4U;
+  HAL_CAN_RxFifo0MsgPendingCallback(&hcan2);
+  CHECK(dm_pitch_frames == before);
+  cap_ide = 0U;
+  cap_rtr = 2U;
+  HAL_CAN_RxFifo0MsgPendingCallback(&hcan2);
+  CHECK(dm_pitch_frames == before);
+  cap_rtr = 0U;
+  dm_pitch_reject = 1;
+  HAL_CAN_RxFifo0MsgPendingCallback(&hcan2);
+  CHECK(last_hook == 0xFFU);
+  dm_pitch_reject = 0;
 }
 static int current_slot(unsigned slot) {
   return (int16_t)((uint16_t)frames[0].data[2*slot] << 8 | frames[0].data[2*slot+1]);

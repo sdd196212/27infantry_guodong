@@ -92,6 +92,7 @@ u_rm_cm\main.o: ../USER/remote_dma.h
 u_rm_cm\main.o: ../USER/remote.h
 u_rm_cm\main.o: ../USER/user_adc.h
 u_rm_cm\main.o: ../USER/user_can.h
+u_rm_cm\main.o: ../USER/task/can2_debug.h
 u_rm_cm\main.o: ../USER/user_flash.h
 u_rm_cm\main.o: ../USER/user_fric.h
 u_rm_cm\main.o: ../USER/user_usart.h

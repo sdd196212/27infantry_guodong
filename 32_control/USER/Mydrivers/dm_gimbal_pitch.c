@@ -9,16 +9,35 @@
 #include "dm_gimbal_pitch.h"
 
 #include "gimbal_task.h" /* MOTOR_ECD_TO_RAD：保证 ecd 语义与原 6020 一致 */
+#include "can2_debug.h"
 
 extern CAN_HandleTypeDef hcan2;
 
 /* 单圈编码值个数，对应 MOTOR_ECD_TO_RAD = 2π/8192。 */
 #define DM_GIMBAL_PITCH_ECD_PERIOD 8192L
 
-static dm_motor_t dm_gimbal_pitch_motor;
+ dm_motor_t dm_gimbal_pitch_motor;
 static motor_measure_t dm_gimbal_pitch_measure_data;
 static uint8_t dm_gimbal_pitch_initialized; /* 实例参数已完成初始化 */
-static uint8_t dm_gimbal_pitch_enabled;     /* 已发送使能命令且尚未失能 */
+static volatile uint8_t dm_gimbal_pitch_enabled; /* Shared with CAN RX interrupt. */
+static volatile uint8_t dm_gimbal_pitch_recover_pending;
+static volatile uint8_t dm_gimbal_pitch_enable_confirmed;
+static volatile uint32_t dm_gimbal_pitch_feedback_tick;
+static uint32_t dm_gimbal_pitch_enable_tick;
+
+static HAL_StatusTypeDef dm_gimbal_pitch_tx_result(HAL_StatusTypeDef status, uint8_t kind)
+{
+  can2_debug.tx_attempts++;
+  can2_debug.last_tx_kind = kind; /* 0=MIT torque; FC/FD/FB=management. */
+  can2_debug.last_tx_status = status;
+  if (status == HAL_OK)
+  {
+    can2_debug.tx_queued++;
+    if (kind == 0xFCU) can2_debug.enable_queued++;
+  }
+  else can2_debug.tx_failed++;
+  return status;
+}
 
 /**
  * @brief          确保电机实例已初始化，只执行一次。
@@ -45,6 +64,7 @@ static HAL_StatusTypeDef dm_gimbal_pitch_ensure_init(void)
   dm_gimbal_pitch_measure_data.given_current = 0;
   dm_gimbal_pitch_measure_data.temperate = 0U;
   dm_gimbal_pitch_enabled = 0U;
+  dm_gimbal_pitch_recover_pending = 0U;
   dm_gimbal_pitch_initialized = 1U;
 
   return HAL_OK;
@@ -83,26 +103,46 @@ HAL_StatusTypeDef dm_gimbal_pitch_init(void)
 HAL_StatusTypeDef dm_gimbal_pitch_set_torque(float torque_nm)
 {
   HAL_StatusTypeDef status = dm_gimbal_pitch_ensure_init();
+  uint32_t now = HAL_GetTick();
+  can2_debug.pitch_control_calls++;
 
   if (status != HAL_OK)
   {
     return status;
   }
 
-  /* 达妙电机上电默认失能，第一次出力前先使能一次。 */
-  if (dm_gimbal_pitch_enabled == 0U)
+  /* A CAN timeout needs FB clear before FC enable and the next MIT frame.
+   * Retain the pending flag on TX failure so the next cycle retries. */
+  if (dm_gimbal_pitch_recover_pending != 0U)
   {
-    status = dm_motor_enable(&DM_GIMBAL_PITCH_CAN, &dm_gimbal_pitch_motor);
+    status = dm_gimbal_pitch_tx_result(
+        dm_motor_recover(&DM_GIMBAL_PITCH_CAN, &dm_gimbal_pitch_motor), 0xFBU);
+    if (status != HAL_OK) return status;
+    dm_gimbal_pitch_recover_pending = 0U;
+    dm_gimbal_pitch_enabled = 0U;
+  }
+
+  /* 首次出力先使能；未确认使能或反馈中断时，每 100 ms 重试。
+   * HAL 入队成功不代表电机已收到命令，总线上其他节点也会 ACK。 */
+  if (dm_gimbal_pitch_enabled == 0U ||
+      ((dm_gimbal_pitch_enable_confirmed == 0U ||
+        (uint32_t)(now - dm_gimbal_pitch_feedback_tick) >= DM_GIMBAL_PITCH_ENABLE_RETRY_MS) &&
+       (uint32_t)(now - dm_gimbal_pitch_enable_tick) >= DM_GIMBAL_PITCH_ENABLE_RETRY_MS))
+  {
+    status = dm_gimbal_pitch_tx_result(
+        dm_motor_enable(&DM_GIMBAL_PITCH_CAN, &dm_gimbal_pitch_motor), 0xFCU);
     if (status != HAL_OK)
     {
       return status;
     }
     dm_gimbal_pitch_enabled = 1U;
+    dm_gimbal_pitch_enable_tick = now;
   }
 
   /* 纯前馈力矩：位置/速度/Kp/Kd 置零，避免 MIT 位置环与 PID 输出叠加。 */
-  return dm_motor_mit_control(&DM_GIMBAL_PITCH_CAN, &dm_gimbal_pitch_motor,
-                              0.0f, 0.0f, 0.0f, 0.0f, torque_nm);
+  return dm_gimbal_pitch_tx_result(
+      dm_motor_mit_control(&DM_GIMBAL_PITCH_CAN, &dm_gimbal_pitch_motor,
+                          0.0f, 0.0f, 0.0f, 0.0f, torque_nm), 0U);
 }
 
 HAL_StatusTypeDef dm_gimbal_pitch_disable(void)
@@ -115,10 +155,12 @@ HAL_StatusTypeDef dm_gimbal_pitch_disable(void)
     return HAL_OK;
   }
 
-  status = dm_motor_disable(&DM_GIMBAL_PITCH_CAN, &dm_gimbal_pitch_motor);
+  status = dm_gimbal_pitch_tx_result(
+      dm_motor_disable(&DM_GIMBAL_PITCH_CAN, &dm_gimbal_pitch_motor), 0xFDU);
   if (status == HAL_OK)
   {
     dm_gimbal_pitch_enabled = 0U;
+    dm_gimbal_pitch_enable_confirmed = 0U;
   }
 
   return status;
@@ -126,7 +168,17 @@ HAL_StatusTypeDef dm_gimbal_pitch_disable(void)
 
 HAL_StatusTypeDef dm_gimbal_pitch_feedback(const uint8_t *data, uint8_t length)
 {
-  HAL_StatusTypeDef status = dm_gimbal_pitch_ensure_init();
+  HAL_StatusTypeDef status;
+
+  /* Master ID can be shared; only accept feedback belonging to this motor. */
+  if (data == NULL || length != DM_MOTOR_FRAME_LENGTH ||
+      (data[0] & 0x0FU) != (DM_GIMBAL_PITCH_CAN_ID & 0x0FU))
+  {
+    can2_debug.feedback_rejected++;
+    return HAL_ERROR;
+  }
+
+  status = dm_gimbal_pitch_ensure_init();
 
   if (status != HAL_OK)
   {
@@ -148,11 +200,22 @@ HAL_StatusTypeDef dm_gimbal_pitch_feedback(const uint8_t *data, uint8_t length)
   /* 达妙 MIT 反馈只有力矩，没有 6020 那种电流采样，这里保持 0。 */
   dm_gimbal_pitch_measure_data.given_current = 0;
   dm_gimbal_pitch_measure_data.temperate = dm_gimbal_pitch_motor.feedback.mos_temperature;
+  dm_gimbal_pitch_feedback_tick = HAL_GetTick();
+  dm_gimbal_pitch_enable_confirmed =
+      (dm_gimbal_pitch_motor.feedback.error == DM_MOTOR_STATE_ENABLED);
+  can2_debug.feedback_count++;
+  can2_debug.feedback_tick = dm_gimbal_pitch_feedback_tick;
+  can2_debug.motor_state = dm_gimbal_pitch_motor.feedback.error;
 
-  /* 电机自报错误（例如 0x0D CAN 超时）后必须重新使能才能继续输出力矩。 */
-  if (dm_gimbal_pitch_motor.feedback.error != 0U)
+  /* ERR=1 is normal enabled operation, not a fault. ERR=0 also requires
+   * re-enabling (e.g. the motor rebooted while the controller stayed on). */
+  if (dm_gimbal_pitch_motor.feedback.error != DM_MOTOR_STATE_ENABLED)
   {
     dm_gimbal_pitch_enabled = 0U;
+  }
+  if (dm_gimbal_pitch_motor.feedback.error == DM_MOTOR_ERROR_CAN_TIMEOUT)
+  {
+    dm_gimbal_pitch_recover_pending = 1U;
   }
 
   return HAL_OK;
