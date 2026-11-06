@@ -106,7 +106,7 @@ static void chassis_open_set_control(fp32 *vx_set, fp32 *vy_set, fp32 *wz_set, c
 
 /**************************************************************************************************************/
 /**
- * @brief 原地旋转
+ * @brief 小陀螺：持续旋转，同时按云台朝向接收平移输入
  *
  * @param vx_set x轴速度
  * @param vy_set y轴速度
@@ -130,67 +130,46 @@ void chassis_behaviour_mode_set(chassis_move_t *chassis_move_mode)
     return;
   }
 
-  // 遥控器设置模式
-
-  // 底盘跟随云台转动
-  if (switch_is_mid(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]) && spin_flag == 0)
+  /* 先处理小陀螺指令，再选择模式，避免启停滞后一周期。
+   * 保留现有映射：Z -> flag 1，C -> flag 2，X 停止，Ctrl 按下沿切换。
+   * 同周期冲突时，明确的 X/Z/C 指令优先于 Ctrl，X 优先级最高。 */
+  static bool_t last_spin_key = 0;
+  const uint16_t keys = chassis_move_mode->chassis_RC->key.v;
+  const bool_t current_spin_key = (keys & SWING_KEY) != 0;
+  if (keys & CHASSIS_SPINOFF_KEY)
   {
-    // can change to CHASSIS_ZERO_FORCE,CHASSIS_NO_MOVE,CHASSIS_INFANTRY_FOLLOW_GIMBAL_YAW,
-    // CHASSIS_ENGINEER_FOLLOW_CHASSIS_YAW,CHASSIS_NO_FOLLOW_YAW,CHASSIS_OPEN
+    spin_flag = 0;
+  }
+  else if (keys & CHASSIS_SPINON_L_KEY)
+  {
+    spin_flag = 1;
+  }
+  else if (keys & CHASSIS_SPINON_R_KEY)
+  {
+    spin_flag = 2;
+  }
+  else if (current_spin_key && !last_spin_key)
+  {
+    spin_flag = spin_flag == 0 ? 1 : 0;
+  }
+  last_spin_key = current_spin_key;
 
+  if (spin_flag != 0)
+  {
+    chassis_behaviour_mode = CHASSIS_SPIN;
+  }
+  else if (switch_is_mid(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]))
+  {
     chassis_behaviour_mode = CHASSIS_INFANTRY_FOLLOW_GIMBAL_YAW;
   }
-  else if (spin_flag != 0) 
-    {
-        chassis_behaviour_mode = CHASSIS_SPIN;
-        chassis_move_mode->chassis_mode = CHASSIS_SPIN_chassis_mode_e; // 确保头文件枚举里有这个
-    }
-  // 底盘不动
-  else if (switch_is_down(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]) && spin_flag == 0)
+  else if (switch_is_down(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]))
   {
     chassis_behaviour_mode = CHASSIS_NO_MOVE;
   }
-
-  /**************************************************************************************************************/
-  // 当拨到最上时 底盘原地旋转
-//   else if (switch_is_up(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]) || spin_flag != 0)
-//   {
-////     chassis_behaviour_mode = CHASSIS_SPIN;
-//	    chassis_behaviour_mode =  CHASSIS_NO_FOLLOW_YAW;
-//   }
-  /**************************************************************************************************************/
-  // 1. 当拨到最上时，默认进入不跟随模式 (你原来的模式)
   else if (switch_is_up(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]))
   {
-      chassis_behaviour_mode = CHASSIS_NO_FOLLOW_YAW;
+    chassis_behaviour_mode = CHASSIS_NO_FOLLOW_YAW;
   }
-
-  // 2. 键盘快捷键控制小陀螺 (按一下开启，再按一下关闭)
-  static uint8_t last_spin_key = 0; // 记录上一次按键状态
-  // 这里的 SWING_KEY 是你定义的按键宏 (比如 CTRL 键)，你可以换成需要的键位宏
-  uint8_t current_spin_key = chassis_move_mode->chassis_RC->key.v & SWING_KEY; 
-
-  // 检测按键的“按下瞬间” (当前为1，上次为0)
-  if (current_spin_key && !last_spin_key)
-  {
-      if (spin_flag == 0) {
-          spin_flag = 1; // 开启小陀螺，1表示右转 (对应你底下的 chassis_spin_control)
-      } else {
-          spin_flag = 0; // 关闭小陀螺
-      }
-  }
-  last_spin_key = current_spin_key; // 更新按键状态
-
-  // 3. 如果小陀螺标志位被激活，强制覆盖当前的底盘模式
-  if (spin_flag != 0)
-  {
-      chassis_behaviour_mode = CHASSIS_SPIN;
-  }
-  /**************************************************************************************************************/
-  /**************************************************************************************************************/
-
-  /**************************************************************************************************************/
-  /**************************************************************************************************************/
 
   // 当云台在某些模式下，像初始化， 底盘不动
   if (gimbal_cmd_to_chassis_stop())
@@ -286,10 +265,10 @@ void chassis_behaviour_control_set(fp32 *vx_set, fp32 *vy_set, fp32 *angle_set, 
 }
 /**************************************************************************************************************/
 /**
- * @brief 原地旋转
+ * @brief 小陀螺：持续旋转，同时按云台朝向接收平移输入
  *
  * @param vx_set x轴速度
- * @param vy_set y轴速度vaaaaaaaaa
+ * @param vy_set 云台坐标系的左右速度
  * @param wz_set 旋转速度
  * @param chassis_move_rc_to_vector 控制结构体
  */
@@ -299,19 +278,20 @@ static void chassis_spin_control(fp32 *vx_set, fp32 *vy_set, fp32 *wz_set, chass
   {
     return;
   }
+  /* 这里只生成云台坐标系平移量；实时 yaw 转换由底盘任务统一完成。 */
   chassis_rc_to_control_vector(vx_set, vy_set, chassis_move_rc_to_vector);
-	if(spin_flag == 1)
-	{
-		*wz_set = CHASSIS_WZ_SET_SCALE_R;
-	}
-	else if(spin_flag == 2)
-	{
-		*wz_set = CHASSIS_WZ_SET_SCALE_L;
-	}
-  else if(spin_flag == 0)
-	{
-		*wz_set = CHASSIS_WZ_SET_SCALE_L;
-	}
+  if (spin_flag == 1)
+  {
+    *wz_set = CHASSIS_WZ_SET_SCALE_R;
+  }
+  else if (spin_flag == 2)
+  {
+    *wz_set = CHASSIS_WZ_SET_SCALE_L;
+  }
+  else
+  {
+    *wz_set = 0.0f;
+  }
 }
 /**************************************************************************************************************/
 /**

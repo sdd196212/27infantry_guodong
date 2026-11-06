@@ -1,5 +1,39 @@
 # Shooting state-machine and startup/stop regression tests
 
+## Current-threshold counting (2026-11-05)
+
+Run `./tests/shoot/run-current.ps1` from PowerShell for the current implementation.
+It compiles real shoot/PID/CAN code and runs current-count integration tests plus
+the heat-controller regression tests. `test_support.h` contains the shared host
+adapters extracted without changing the older test behavior.
+
+`motor_fric[0].give_current` must first be <= `SHOOT_FRIC_CURRENT_THRESHOLD`
+(1000 CAN command units), then > 1000, to produce one event. Sustained high current
+does not repeat. Only an active single/burst/continuous/debug request accepts the
+event; reversal and motion opposite the current feeder command suppress it.
+Startup and mode changes disarm detection until a low sample is seen.
+`shoot_control.shot_count` accumulates accepted events until `shoot_init()`;
+single/burst completion consumes the same events. GPIO switch input is no longer
+sampled by shoot.c.
+
+Coverage: three-round completion in the same cycle as the outgoing current;
+six pulses; high plateaus; startup; exact threshold and negative current; GPIO
+independence; idle peaks; repeated single requests during the same high plateau;
+mode changes/powerless/reinitialization; reversal and residual reverse motion;
+continuous-mode release using the actual heat-controller target direction.
+
+No hysteresis or deadtime is added: repeated crossings caused by noise can still
+overcount. Hardware validation must compare `shot_count` with actual projectile
+count and confirm the no-load command returns below 1000 between shots. These
+host tests do not establish physical detection accuracy or firmware timing.
+
+The older `run.ps1` / `test_shoot.c` suite below documents the former switch
+implementation. Its build adapters and negative feeder-direction assumptions are
+outdated for the current checkout; it is not the validation entry point for this
+change. A full Keil build and on-device validation were not run for this change.
+
+## Legacy switch-based tests
+
 Compile the actual shoot.c, CAN_receive.c, pid.c, detect_task.c and freertos.c with host-side GPIO, CAN and RTOS adapters. The RTOS adapter records real thread registration and runs the real detector loop with a synthetic clock. CAN serialization and PID calculations remain production code.
 
 Coverage: four-state transitions; Q/E and mouse edge handling; single, three-round and continuous firing; debounced loaded/released switch counting; stall reverse suppression; staying active beyond 70 seconds without switch events; stopping on new commands or remote loss; startup/STOP output safety; and detector registration.

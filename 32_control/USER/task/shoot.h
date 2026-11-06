@@ -45,10 +45,9 @@
 #define TRIGGER_SPEED_RPM (3000.0f)
 #define TRIGGER_BURST_SPEED_RPM (3000.0f) /* 仅三连发正常拨弹使用，反转恢复后继续使用。 */
 
-/* 微动开关低电平有效：按下表示上膛，释放表示完成一发。 */
-#define SWITCH_TRIGGER_ON 0
-#define SWITCH_TRIGGER_OFF 1
-#define SHOOT_SWITCH_DEBOUNCE_TIME 3
+/* 右摩擦轮发送电流的正向阈值，单位为 CAN 指令值，不是安培。
+ * <= 阈值后再次 > 阈值只计一发；启动时先等待一次低电流。 */
+#define SHOOT_FRIC_CURRENT_THRESHOLD 1000
 #define SHOOT_CONTINUOUS_DELAY 100
 
 /* 旧接口兼容常量：自动超时停机已取消，控制逻辑不再使用此值。 */
@@ -65,9 +64,9 @@
  * 原 Kp/Ki/Kd 均乘以 0.002908882086657216，保持相同误差对应的电流。
  * MAX_OUT/MAX_IOUT 是 CAN 电流指令限幅，不是转速上下限，继续保留。
  */
-#define TRIGGER_SPEED_PID_KP 3.0f
-#define TRIGGER_SPEED_PID_KI 0.5f
-#define TRIGGER_SPEED_PID_KD 0.1f
+#define TRIGGER_SPEED_PID_KP 1.0f
+#define TRIGGER_SPEED_PID_KI 0.05f
+#define TRIGGER_SPEED_PID_KD 0.0f
 #define TRIGGER_BULLET_PID_MAX_OUT 10000.0f
 #define TRIGGER_BULLET_PID_MAX_IOUT 9000.0f
 #define TRIGGER_READY_PID_MAX_OUT 10000.0f
@@ -168,14 +167,10 @@ typedef struct
   bool_t reverse_active;
   bool_t move_flag;
 
-  /* 微动开关消抖，以及“按下后释放”的有效计数资格。 */
-  bool_t switch_armed;
-  bool_t switch_raw;
-  bool_t switch_stable;
-  uint8_t switch_stable_time;
-  bool_t switch_press_event;
-  bool_t switch_release_event;
-  bool_t key;
+  /* 电流尖峰计数：事件保持一个周期，累计值仅在 shoot_init 时清零。 */
+  bool_t fric_current_armed;
+  bool_t fric_current_event;
+  uint32_t shot_count;
 
   /* 兼容旧代码保留的字段。 */
   uint8_t key_time;

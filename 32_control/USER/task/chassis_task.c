@@ -44,7 +44,7 @@ static void B_Chassis_Init(chassis_move_t *chassis_move_init);
 // 设置模式
 static void B_Chassis_Set_Mode(chassis_move_t *chassis_move_mode);
 // 更改模式 修改参数.
-void B_Chassis_Mode_Change_Control_Transit(chassis_move_t *chassis_move_transit);
+static void B_Chassis_Mode_Change_Control_Transit(chassis_move_t *chassis_move_transit);
 // 底盘测量数据更新
 static void B_Chassis_Feedback_Update(chassis_move_t *chassis_move_update);
 // 控制参数设置
@@ -337,21 +337,6 @@ void chassis_rc_to_control_vector(fp32 *vx_set, fp32 *vy_set, chassis_move_t *ch
     vy_set_channel = chassis_move_rc_to_vector->vy_min_speed;
   }
 	
-	if (chassis_move_rc_to_vector->chassis_RC->key.v & CHASSIS_SPINOFF_KEY)
-  {
-    
-		spin_flag = 0;
-  }
-	else if (chassis_move_rc_to_vector->chassis_RC->key.v & CHASSIS_SPINON_L_KEY)
-  {
-    
-		spin_flag = 1;
-  }
-	else if (chassis_move_rc_to_vector->chassis_RC->key.v & CHASSIS_SPINON_R_KEY)
-  {
-    
-		spin_flag = 2;
-  }
 	if (chassis_move_rc_to_vector->chassis_RC->key.v & CHASSIS_ADD_KEY)
   {
 		shoot_flag_timer++;
@@ -370,14 +355,15 @@ void chassis_rc_to_control_vector(fp32 *vx_set, fp32 *vy_set, chassis_move_t *ch
   first_order_filter_cali(&chassis_move_rc_to_vector->chassis_cmd_slow_set_vx, vx_set_channel);
   first_order_filter_cali(&chassis_move_rc_to_vector->chassis_cmd_slow_set_vy, vy_set_channel);
 
-  // 停止信号，不需要缓慢减速，直接减速到零
+  /* 摇杆已经过死区处理；零输入直接清除平移，避免旋转时残余速度绕行。
+   * 不使用带符号的 RC 灵敏度作阈值，否则负灵敏度会使归零条件失效。 */
 
-  if (vx_set_channel < CHASSIS_RC_DEADLINE * CHASSIS_VX_RC_SEN && vx_set_channel > -CHASSIS_RC_DEADLINE * CHASSIS_VX_RC_SEN)
+  if (vx_set_channel == 0.0f)
   {
     chassis_move_rc_to_vector->chassis_cmd_slow_set_vx.out = 0.0f;
   }
 
-  if (vy_set_channel < CHASSIS_RC_DEADLINE * CHASSIS_VY_RC_SEN && vy_set_channel > -CHASSIS_RC_DEADLINE * CHASSIS_VY_RC_SEN)
+  if (vy_set_channel == 0.0f)
   {
     chassis_move_rc_to_vector->chassis_cmd_slow_set_vy.out = 0.0f;
   }
@@ -401,17 +387,7 @@ static void B_Chassis_Set_Contorl(chassis_move_t *chassis_move_control)
   fp32 vx_set = 0.0f, vy_set = 0.0f, angle_set = 0.0f;
 	fp32 sin_yaw = 0.0f, cos_yaw = 0.0f;
 	
-  chassis_rc_to_control_vector(&vx_set, &vy_set, chassis_move_control);
-  angle_set = -CHASSIS_WZ_RC_SEN * chassis_move_control->chassis_RC->rc.ch[CHASSIS_WZ_CHANNEL];
-
-  // 角速度设置
-  chassis_move_control->wz_set = angle_set;
-  // x轴速度
-  chassis_move_control->vx_set = fp32_constrain(vx_set, chassis_move_control->vx_min_speed, chassis_move_control->vx_max_speed);
-  // y轴速度
-  chassis_move_control->vy_set = fp32_constrain(vy_set, chassis_move_control->vy_min_speed, chassis_move_control->vy_max_speed);
-
-  // 获取三个控制设置值
+  /* 行为层按当前模式生成一次输入，避免同周期重复更新低通滤波。 */
   chassis_behaviour_control_set(&vx_set, &vy_set, &angle_set, chassis_move_control);
 
   // 跟随云台模式
@@ -461,27 +437,22 @@ static void B_Chassis_Set_Contorl(chassis_move_t *chassis_move_control)
     chassis_move_control->vx_set = fp32_constrain(vx_set, chassis_move_control->vx_min_speed, chassis_move_control->vx_max_speed);
     chassis_move_control->vy_set = fp32_constrain(vy_set, chassis_move_control->vy_min_speed, chassis_move_control->vy_max_speed);
   }
-  /********************************************************************************************************/
-	//底盘旋转，以云台朝向为X轴正方向，垂直于云台为Y轴正方向，通过正交分解计算出实际
-  else if (chassis_move_control->chassis_mode == CHASSIS_SPIN_chassis_mode_e)		
+  else if (chassis_move_control->chassis_mode == CHASSIS_SPIN_chassis_mode_e)
   {
-		//云台朝向角度：在开启底盘旋转时再获取当前云台偏转角度（记为X轴正方向），通过底盘的正方向与云台的夹角，从而计算出在底盘的X轴方向速度
-		
-		//更新以云台为坐标中心，运动的速度限幅
-		vx_set = fp32_constrain(vx_set, chassis_move_control->vx_min_speed, chassis_move_control->vx_max_speed);
-		vy_set = fp32_constrain(vy_set, chassis_move_control->vy_min_speed, chassis_move_control->vy_max_speed);
-		
-		sin_yaw = arm_sin_f32(-chassis_move_control->chassis_yaw_motor->relative_angle);
-    cos_yaw = arm_cos_f32(-chassis_move_control->chassis_yaw_motor->relative_angle);
-    
-		
-		
-    // “angle_set” 是旋转速度控制
+    /* 平移输入定义在云台坐标系，先限幅，再用本周期相对 yaw 转到底盘。
+     * 不是锁定开启小陀螺时的方向：云台转向后，前进方向立即随之改变。
+     * θ = 云台相对底盘角度：vx_b = cosθ vx_g - sinθ vy_g，
+     *                         vy_b = sinθ vx_g + cosθ vy_g。 */
+    const fp32 relative_yaw = chassis_move_control->chassis_yaw_motor->relative_angle;
+    vx_set = fp32_constrain(vx_set, chassis_move_control->vx_min_speed, chassis_move_control->vx_max_speed);
+    vy_set = fp32_constrain(vy_set, chassis_move_control->vy_min_speed, chassis_move_control->vy_max_speed);
+    sin_yaw = arm_sin_f32(relative_yaw);
+    cos_yaw = arm_cos_f32(relative_yaw);
+    chassis_move_control->vx_set = cos_yaw * vx_set - sin_yaw * vy_set;
+    chassis_move_control->vy_set = sin_yaw * vx_set + cos_yaw * vy_set;
+    /* 自旋角速度独立于平移输入；后续四轮统一限速保持速度比例。 */
     chassis_move_control->wz_set = angle_set;
-    chassis_move_control->vx_set = cos_yaw * vx_set + sin_yaw * vy_set;
-    chassis_move_control->vy_set = -sin_yaw * vx_set + cos_yaw * vy_set;
   }
-  /********************************************************************************************************/
   else if (chassis_move_control->chassis_mode == CHASSIS_VECTOR_RAW)
   {
     // 在原始模式，设置值是发送到CAN总线
@@ -491,23 +462,7 @@ static void B_Chassis_Set_Contorl(chassis_move_t *chassis_move_control)
     chassis_move_control->chassis_cmd_slow_set_vx.out = 0.0f;
     chassis_move_control->chassis_cmd_slow_set_vy.out = 0.0f;
   }
-  else if (chassis_move_control->chassis_mode == CHASSIS_SPIN_chassis_mode_e)		
-    {
-        // 1. 给底盘赋予一直旋转的角速度
-        if(spin_flag == 1)      chassis_move_control->wz_set = 7.0f; // 逆时针
-        else if(spin_flag == 2) chassis_move_control->wz_set = -7.0f; // 顺时针
 
-        // 2. 限制平移速度
-        vx_set = fp32_constrain(vx_set, chassis_move_control->vx_min_speed, chassis_move_control->vx_max_speed);
-        vy_set = fp32_constrain(vy_set, chassis_move_control->vy_min_speed, chassis_move_control->vy_max_speed);
-		
-        // 3. 核心：读取电机编码器的相对角度进行底盘坐标系旋转，保证平移始终朝向云台正前方
-        sin_yaw = arm_sin_f32(-chassis_move_control->chassis_yaw_motor->relative_angle);
-        cos_yaw = arm_cos_f32(-chassis_move_control->chassis_yaw_motor->relative_angle);
-        
-        chassis_move_control->vx_set = cos_yaw * vx_set + sin_yaw * vy_set;
-        chassis_move_control->vy_set = -sin_yaw * vx_set + cos_yaw * vy_set;
-    }
 }
 
 /**
