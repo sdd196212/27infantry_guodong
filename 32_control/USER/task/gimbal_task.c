@@ -659,8 +659,10 @@ static void gimbal_feedback_update(gimbal_control_t *feedback_update)
     // ==========================================
     // 1. Pitch 轴更新：本云台机械 pitch 绕机体 X 轴，对应 AHRS 的 roll/X 通道。
     //    IMU 安装矩阵已经在 INS_task.c 中完成坐标变换，这里不能再次交换到 pitch/Y。
+    //    实机抬头时编码器、INS_ROLL 和 INS_GYRO_X 均为正向；正力矩也抬头。
+    //    角度与角速度须保持同向，取负会使速度反馈变为正反馈。
     // ==========================================
-    feedback_update->gimbal_pitch_motor.absolute_angle = -(*(feedback_update->gimbal_INT_angle_point + INS_ROLL_ADDRESS_OFFSET));
+    feedback_update->gimbal_pitch_motor.absolute_angle = *(feedback_update->gimbal_INT_angle_point + INS_ROLL_ADDRESS_OFFSET);
     
     #if PITCH_TURN
         feedback_update->gimbal_pitch_motor.relative_angle = -motor_ecd_to_angle_change(feedback_update->gimbal_pitch_motor.gimbal_motor_measure->ecd, feedback_update->gimbal_pitch_motor.offset_ecd);
@@ -668,7 +670,7 @@ static void gimbal_feedback_update(gimbal_control_t *feedback_update)
         feedback_update->gimbal_pitch_motor.relative_angle = motor_ecd_to_angle_change(feedback_update->gimbal_pitch_motor.gimbal_motor_measure->ecd, feedback_update->gimbal_pitch_motor.offset_ecd);
     #endif
 
-    feedback_update->gimbal_pitch_motor.motor_gyro = -(*(feedback_update->gimbal_INT_gyro_point + INS_GYRO_X_ADDRESS_OFFSET));
+    feedback_update->gimbal_pitch_motor.motor_gyro = *(feedback_update->gimbal_INT_gyro_point + INS_GYRO_X_ADDRESS_OFFSET);
 
 
     // ==========================================

@@ -27,7 +27,7 @@
  * USART6 的普通优先级接收任务无法运行。需要调试时应改为低频、独立任务输出。
  */
 #ifndef SHOOT_DEBUG_PRINT
-#define SHOOT_DEBUG_PRINT 1
+#define SHOOT_DEBUG_PRINT 0
 #endif
 
 /* 编码器反馈换算。 */

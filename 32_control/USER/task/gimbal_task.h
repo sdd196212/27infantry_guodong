@@ -132,7 +132,7 @@
 #define YAW_RC_SEN -0.000005f
 #define YAW_RC_SEN_AIMING	-0.000001f
 
-#define PITCH_RC_SEN -0.000006f // 0.005
+#define PITCH_RC_SEN 0.000006f // 遥控器 pitch 摇杆方向，正值对应抬头方向输入
 
 
 #define YAW_MOUSE_SEN 0.001f
