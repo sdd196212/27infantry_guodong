@@ -14,8 +14,10 @@
 #include "supercap.h"
 #include "dm_gimbal_pitch.h"
 #include "can2_debug.h"
+#include "gimbal_yaw_debug.h"
 
 volatile can2_debug_t can2_debug;
+volatile gimbal_yaw_debug_t gimbal_yaw_debug;
 
 extern CAN_HandleTypeDef hcan1;
 extern CAN_HandleTypeDef hcan2;
@@ -163,7 +165,11 @@ void CAN_cmd_gimbal(int16_t yaw)
   gimbal_can_send_data[5] = 0;
   gimbal_can_send_data[6] = 0;
   gimbal_can_send_data[7] = 0;
-  HAL_CAN_AddTxMessage(&YAW_CAN, &gimbal_tx_message, gimbal_can_send_data, &send_mail_box);
+  gimbal_yaw_debug.can_current = yaw;
+  gimbal_yaw_debug.can_tx_tick_ms = HAL_GetTick();
+  gimbal_yaw_debug.can_tx_status = (uint32_t)HAL_CAN_AddTxMessage(
+      &YAW_CAN, &gimbal_tx_message, gimbal_can_send_data, &send_mail_box);
+  if (gimbal_yaw_debug.can_tx_status != HAL_OK) gimbal_yaw_debug.can_tx_failures++;
 }
 
 /**

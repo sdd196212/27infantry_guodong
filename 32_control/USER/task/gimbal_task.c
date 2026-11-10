@@ -16,7 +16,7 @@
 
 #include "user_c.h"
 #include "dm_gimbal_pitch.h"
-#include "slew_rate_limiter.h"
+#include "gimbal_yaw_debug.h"
 
 extern TIM_HandleTypeDef htim8;
 
@@ -154,9 +154,8 @@ gimbal_Aiming_Mode key_content;
  */
 static int16_t yaw_can_set_current = 0;
 
-/* 输出斜率限制器：pitch 达妙力矩（Nm/s）和 yaw 6020 电流（电流单位/s）各一个 */
-static slew_rate_limiter_t pitch_torque_slew;
-static slew_rate_limiter_t yaw_current_slew;
+/* 当前控制周期仅用于限制角度目标的增量，不限制 PID 输出的变化速度。 */
+static fp32 gimbal_control_dt_s = (fp32)GIMBAL_CONTROL_TIME * 0.001f;
 
 /**
  * @brief          判断当前校准步骤是否需要 pitch 达妙电机输出校准力矩
@@ -231,6 +230,9 @@ static fp32 gimbal_pitch_torque_command(const gimbal_control_t *gimbal)
 
 void gimbal_task(void const *pvParameters)
 {
+  uint32_t yaw_loop_tick = 0U;
+  uint32_t yaw_previous_tick = 0U;
+  uint8_t yaw_loop_started = 0U;
   // 等待陀螺仪任务更新陀螺仪数据
   vTaskDelay(GIMBAL_TASK_INIT_TIME);
   // 云台初始化
@@ -245,6 +247,14 @@ void gimbal_task(void const *pvParameters)
 	
   while (1)
   {
+    yaw_loop_tick = HAL_GetTick();
+    gimbal_yaw_debug.loop_dt_ms = yaw_loop_started ? yaw_loop_tick - yaw_previous_tick : 0U;
+    gimbal_control_dt_s = yaw_loop_started ? (fp32)gimbal_yaw_debug.loop_dt_ms * 0.001f
+                                         : (fp32)GIMBAL_CONTROL_TIME * 0.001f;
+    if (gimbal_yaw_debug.loop_dt_ms > gimbal_yaw_debug.max_loop_dt_ms)
+      gimbal_yaw_debug.max_loop_dt_ms = gimbal_yaw_debug.loop_dt_ms;
+    yaw_previous_tick = yaw_loop_tick;
+    yaw_loop_started = 1U;
     /* Sample before shoot/control code, so a stopped loop is visible in Watch. */
     can2_debug_sample();
 		//键盘键位设置模式
@@ -253,13 +263,13 @@ void gimbal_task(void const *pvParameters)
 		// 射击任务控制循环
     shoot_control_loop();
 		
+    // 先取得本周期反馈，模式切换时用当前角度初始化目标。
+    gimbal_feedback_update(&gimbal_control);
     // 设置云台控制模式
     gimbal_set_mode(&gimbal_control);
     // 控制模式切换 控制数据过渡
     gimbal_mode_change_control_transit(&gimbal_control);
 
-    // 云台数据反馈
-    gimbal_feedback_update(&gimbal_control);
     // 设置云台控制量
     gimbal_set_control(&gimbal_control);
     // 云台控制PID计算
@@ -282,9 +292,6 @@ void gimbal_task(void const *pvParameters)
       {
         // 遥控器掉线立即卸掉 pitch 力矩，避免达妙电机继续出力
         (void)dm_gimbal_pitch_disable();
-        // 输出已经归零，同步清掉斜率限制器的历史值，恢复后从 0 开始爬升
-        slew_rate_limiter_reset(&pitch_torque_slew, 0.0f);
-        slew_rate_limiter_reset(&yaw_current_slew, 0.0f);
         // 发送0电流
         CAN_cmd_gimbal(0);
       }
@@ -292,22 +299,33 @@ void gimbal_task(void const *pvParameters)
       {
         // pitch 轴已完全由达妙 DM-J4340P 驱动：闭环/校准/无力都通过 MIT 前馈力矩下发
         fp32 pitch_torque = gimbal_pitch_torque_command(&gimbal_control);
-        // pitch 力矩斜率限制：避免达妙力矩阶跃
-        pitch_torque = slew_rate_limiter_update(&pitch_torque_slew, pitch_torque);
+        // 力矩已做幅值保护，直接发送本周期控制结果，避免延迟制动。
         (void)dm_gimbal_pitch_set_torque(pitch_torque);
 
-        // yaw 6020 电流斜率限制：避免目标突变时电流阶跃
-        yaw_can_set_current = (int16_t)slew_rate_limiter_update(&yaw_current_slew, (fp32)yaw_can_set_current);
-        // yaw 仍是 6020，通过 0x2FF 电流帧控制
+        // yaw 直接发送本周期 PID 输出，CAN_cmd_gimbal 保留最终电流幅值保护。
         CAN_cmd_gimbal(yaw_can_set_current);
       }
 		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.motor_gyro,gimbal_control.gimbal_pitch_motor.motor_gyro_set);                                                                                                                      
 		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.relative_angle,gimbal_control.gimbal_pitch_motor.relative_angle_set);    
 		//printf("%f,%f\n",gimbal_control.gimbal_yaw_motor.relative_angle,gimbal_control.gimbal_yaw_motor.relative_angle_set);    
-		//printf("%f,%f\n",gimbal_control.gimbal_yaw_motor.motor_gyro,gimbal_control.gimbal_yaw_motor.motor_gyro_set);
-    // printf("%f,%f,%f,%f\n",shoot_control.motor_fric[0].speed_set, shoot_control.motor_fric[0].fric_motor_measure->speed_rpm,
-    //                      shoot_control.shoot_motor_measure->given_current,       shoot_control.shoot_motor_measure->speed_rpm);  
+		printf("%f,%f,%f,%f\n",gimbal_control.gimbal_yaw_motor.motor_gyro,gimbal_control.gimbal_yaw_motor.motor_gyro_set
+    ,gimbal_control.gimbal_yaw_motor.absolute_angle,gimbal_control.gimbal_yaw_motor.absolute_angle_set);
     }
+
+    // 控制任务只保存诊断值，不格式化、不等待串口。
+    // gimbal_yaw_debug.tick_ms = yaw_loop_tick;
+    // gimbal_yaw_debug.angle = gimbal_control.gimbal_yaw_motor.absolute_angle;
+    // gimbal_yaw_debug.angle_set = gimbal_control.gimbal_yaw_motor.absolute_angle_set;
+    // gimbal_yaw_debug.relative_angle = gimbal_control.gimbal_yaw_motor.relative_angle;
+    // gimbal_yaw_debug.rate = gimbal_control.gimbal_yaw_motor.motor_gyro;
+    // gimbal_yaw_debug.rate_set = gimbal_control.gimbal_yaw_motor.motor_gyro_set;
+    // gimbal_yaw_debug.angle_error = rad_format(
+    //     gimbal_control.gimbal_yaw_motor.absolute_angle_set - gimbal_control.gimbal_yaw_motor.absolute_angle);
+    // gimbal_yaw_debug.pid_current = gimbal_control.gimbal_yaw_motor.current_set;
+    // gimbal_yaw_debug.speed_iout = gimbal_control.gimbal_yaw_motor.gimbal_motor_gyro_pid.Iout;
+    // gimbal_yaw_debug.rc_yaw = gimbal_control.gimbal_rc_ctrl->rc.ch[YAW_CHANNEL];
+    // gimbal_yaw_debug.mode = (uint8_t)gimbal_control.gimbal_yaw_motor.gimbal_motor_mode;
+    // gimbal_yaw_debug.samples++;
 
 #if GIMBAL_TEST_MODE
     J_scope_gimbal_test();
@@ -591,13 +609,6 @@ static void gimbal_init(gimbal_control_t *init)
   init->gimbal_pitch_motor.relative_angle_set = init->gimbal_pitch_motor.relative_angle;
   init->gimbal_pitch_motor.motor_gyro_set = init->gimbal_pitch_motor.motor_gyro;
 
-  // 输出斜率限制初始化：pitch 力矩 Nm/s，yaw 6020 电流单位/s，周期取 GIMBAL_CONTROL_TIME
-  slew_rate_limiter_init(&pitch_torque_slew,
-                         (GIMBAL_PITCH_TORQUE_SLEW_ENABLE != 0) ? GIMBAL_PITCH_TORQUE_SLEW_RATE_NM_S : 0.0f,
-                         (fp32)GIMBAL_CONTROL_TIME * 0.001f);
-  slew_rate_limiter_init(&yaw_current_slew,
-                         (GIMBAL_YAW_CURRENT_SLEW_ENABLE != 0) ? GIMBAL_YAW_CURRENT_SLEW_RATE : 0.0f,
-                         (fp32)GIMBAL_CONTROL_TIME * 0.001f);
 }
 
 /**
@@ -810,9 +821,54 @@ static void gimbal_set_control(gimbal_control_t *set_control)
  * @param[out]     gimbal_motor:yaw电机或者pitch电机
  * @retval         none
  */
+static fp32 gimbal_angle_increment_limit(fp32 add, unsigned char axis)
+{
+    fp32 dt_s = gimbal_control_dt_s;
+    fp32 rate = axis == User_yaw ? GIMBAL_YAW_ANGLE_RATE_RAD_S : GIMBAL_PITCH_ANGLE_RATE_RAD_S;
+    fp32 max_step;
+
+    if (!(dt_s > 0.0f) || !(add > -1.0e30f && add < 1.0e30f)) return 0.0f;
+    if (dt_s > GIMBAL_ANGLE_RATE_MAX_DT_S) dt_s = GIMBAL_ANGLE_RATE_MAX_DT_S;
+    max_step = rate * dt_s;
+    if (add > max_step) return max_step;
+    if (add < -max_step) return -max_step;
+    return add;
+}
+
+static fp32 gimbal_yaw_target_update(fp32 actual, fp32 target, fp32 add)
+{
+    fp32 error = rad_format(target - actual);
+    fp32 available;
+
+    // 只裁剪本周期输入，不能把已有目标改写成 actual +/- limit。
+    // 超前量已因外部扰动越界时，仍允许反向输入减小误差。
+    if (add > 0.0f)
+    {
+        available = YAW_MAX_TARGET_LEAD_RAD - error;
+        if (available < 0.0f) available = 0.0f;
+        if (add > available) add = available;
+    }
+    else if (add < 0.0f)
+    {
+        available = -YAW_MAX_TARGET_LEAD_RAD - error;
+        if (available > 0.0f) available = 0.0f;
+        if (add < available) add = available;
+    }
+
+    return rad_format(target + add);
+}
+
 static void gimbal_absolute_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, unsigned char set)
 {
     if (gimbal_motor == NULL) return;
+    add = gimbal_angle_increment_limit(add, set);
+
+    if (set == User_yaw)
+    {
+        gimbal_motor->absolute_angle_set = gimbal_yaw_target_update(
+            gimbal_motor->absolute_angle, gimbal_motor->absolute_angle_set, add);
+        return;
+    }
 
     // 1. 累加控制增量
     gimbal_motor->absolute_angle_set += add;
@@ -837,15 +893,6 @@ static void gimbal_absolute_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, 
             gimbal_motor->absolute_angle_set = dynamic_min_abs;
         }
     }
-    // 3. Yaw轴：防大回头逻辑 (保持不变)
-    else if (set == User_yaw) 
-    {
-        fp32 err = gimbal_motor->absolute_angle_set - gimbal_motor->absolute_angle;
-        err = rad_format(err);
-        if (err > 2.0f) err = 2.0f;
-        else if (err < -2.0f) err = -2.0f;
-        gimbal_motor->absolute_angle_set = gimbal_motor->absolute_angle + err;
-    }
 }
 
 /**
@@ -857,6 +904,14 @@ static void gimbal_absolute_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, 
 static void gimbal_relative_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, unsigned char set)
 {
     if (gimbal_motor == NULL) return;
+    add = gimbal_angle_increment_limit(add, set);
+
+    if (set == User_yaw)
+    {
+        gimbal_motor->relative_angle_set = gimbal_yaw_target_update(
+            gimbal_motor->relative_angle, gimbal_motor->relative_angle_set, add);
+        return;
+    }
 
     gimbal_motor->relative_angle_set += add;
 
@@ -1060,6 +1115,26 @@ static void gimbal_PID_clear(gimbal_PID_t *gimbal_pid_clear)
   gimbal_pid_clear->out = gimbal_pid_clear->Pout = gimbal_pid_clear->Iout = gimbal_pid_clear->Dout = 0.0f;
 }
 
+
+void gimbal_yaw_telemetry_task(void const *pvParameters)
+{
+  gimbal_yaw_debug_t sample;
+  (void)pvParameters;
+  while (1)
+  {
+    osDelay(GIMBAL_YAW_TELEMETRY_PERIOD_MS);
+    // 仅复制快照时进入短临界区；格式化和发送始终可被控制任务抢占。
+    taskENTER_CRITICAL();
+    sample = gimbal_yaw_debug;
+    taskEXIT_CRITICAL();
+    if (sample.samples == 0U) continue;
+    // 保留原前四路顺序，追加误差、PID 电流、CAN 入队电流、控制周期(ms)。
+    printf("%.4f,%.4f,%.4f,%.4f,%.4f,%.1f,%.1f,%lu\n",
+           sample.rate, sample.rate_set, sample.angle, sample.angle_set,
+           sample.angle_error, sample.pid_current, (double)sample.can_current,
+           (unsigned long)sample.loop_dt_ms);
+  }
+}
 
 const gimbal_control_t * get_gimbal_control(void)
 {

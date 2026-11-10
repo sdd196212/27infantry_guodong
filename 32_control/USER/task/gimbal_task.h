@@ -70,15 +70,15 @@
 
 // yaw 角度环 角度由陀螺仪解算 PID参数以及 PID最大输出，积分输出
 
-#define YAW_GYRO_ABSOLUTE_PID_KP 16.0f
+#define YAW_GYRO_ABSOLUTE_PID_KP 6.0f
 
 #define YAW_GYRO_ABSOLUTE_PID_KI 0.0f
 
-#define YAW_GYRO_ABSOLUTE_PID_KD 0.3f
+#define YAW_GYRO_ABSOLUTE_PID_KD 0.1f
 
 #define YAW_GYRO_ABSOLUTE_PID_MAX_OUT 10.0f
 
-#define YAW_GYRO_ABSOLUTE_PID_MAX_IOUT 0.0f
+#define YAW_GYRO_ABSOLUTE_PID_MAX_IOUT 1.0f
 
 
 
@@ -129,13 +129,17 @@
 // 遥控器输入死区，因为遥控器存在差异，摇杆在中间，其值不一定为零
 #define RC_DEADBAND 10
 
-#define YAW_RC_SEN -0.000005f
+#define YAW_RC_SEN -0.0005f
 #define YAW_RC_SEN_AIMING	-0.000001f
+
+// yaw 新增输入允许的目标超前量（rad），必须大于 0 且小于 PI。
+// 电机跟不上时暂停同方向累加，避免目标套圈后最短路径误差反向。
+#define YAW_MAX_TARGET_LEAD_RAD 2.0f
 
 #define PITCH_RC_SEN 0.000006f // 遥控器 pitch 摇杆方向，正值对应抬头方向输入
 
 
-#define YAW_MOUSE_SEN 0.001f
+#define YAW_MOUSE_SEN 0.0001f
 #define YAW_MOUSE_SEN_AIMING	0.0001f
 
 
@@ -151,13 +155,16 @@
 // 云台电机 系统仍任务延时
 #define GIMBAL_CONTROL_TIME 1
 
-// 输出斜率限制：每个控制周期命令最多变化 rate * dt，避免目标突变时输出阶跃。
-// 逻辑移植自 YAW_LQR_Controller 工程的 torque_slew：pitch 力矩用 Nm/s，
-// yaw 仍是 6020 电流，用 6020 电流单位/s（满量程 30000）。
-#define GIMBAL_PITCH_TORQUE_SLEW_ENABLE 1
-#define GIMBAL_PITCH_TORQUE_SLEW_RATE_NM_S 100.0f
-#define GIMBAL_YAW_CURRENT_SLEW_ENABLE 1
-#define GIMBAL_YAW_CURRENT_SLEW_RATE 300000.0f
+// 独立低优先级任务输出 yaw 波形，禁止在 1 ms 控制循环里直接 printf。
+#define GIMBAL_YAW_TELEMETRY_ENABLE 1
+#define GIMBAL_YAW_TELEMETRY_PERIOD_MS 20
+
+// 目标角度斜率：rad/s。每周期最多接受 rate * 实测周期的角度增量。
+// RAW/校准不经过角度限制；PID 电流/力矩只保留幅值保护，不再做输出斜率限制。
+#define GIMBAL_YAW_ANGLE_RATE_RAD_S 4.0f
+#define GIMBAL_PITCH_ANGLE_RATE_RAD_S 1.0f
+// 调度长时间暂停后不一次性补足角度，最多按 10 ms 接受本次输入。
+#define GIMBAL_ANGLE_RATE_MAX_DT_S 0.010f
 
 // 云台测试模式 宏定义 0 为不使用测试模式
 #define GIMBAL_TEST_MODE 0
@@ -386,6 +393,7 @@ extern const gimbal_motor_t *get_pitch_motor_point(void);
  * @retval         none
  */
 extern void gimbal_task(void const *pvParameters);
+extern void gimbal_yaw_telemetry_task(void const *pvParameters);
 /**
  * @brief          云台校准计算，将校准记录的中值,最大 最小值返回
  * @param[out]     yaw 中值 指针

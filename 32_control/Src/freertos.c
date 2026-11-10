@@ -185,6 +185,12 @@ void MX_FREERTOS_Init(void) {
   osThreadDef(gimbalTask, gimbal_task, osPriorityHigh, 0, 512);
   gimbalTaskHandle = osThreadCreate(osThread(gimbalTask), NULL);
 
+#if GIMBAL_YAW_TELEMETRY_ENABLE
+  // UART formatting runs below the motor-control task priority.
+  osThreadDef(YawTelemetry, gimbal_yaw_telemetry_task, osPriorityBelowNormal, 0, 512);
+  (void)osThreadCreate(osThread(YawTelemetry), NULL);
+#endif
+
 
 
 // ��������������Ŀǰ���о�δʹ�ã�����ɾ��

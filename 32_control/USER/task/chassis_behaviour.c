@@ -130,45 +130,22 @@ void chassis_behaviour_mode_set(chassis_move_t *chassis_move_mode)
     return;
   }
 
-  /* 先处理小陀螺指令，再选择模式，避免启停滞后一周期。
-   * 保留现有映射：Z -> flag 1，C -> flag 2，X 停止，Ctrl 按下沿切换。
-   * 同周期冲突时，明确的 X/Z/C 指令优先于 Ctrl，X 优先级最高。 */
-  static bool_t last_spin_key = 0;
-  const uint16_t keys = chassis_move_mode->chassis_RC->key.v;
-  const bool_t current_spin_key = (keys & SWING_KEY) != 0;
-  if (keys & CHASSIS_SPINOFF_KEY)
+  /* 右侧拨杆 s[0] 直接决定底盘模式，不让历史 spin_flag 或键盘覆盖档位。
+   * 上档右旋；中档关闭小陀螺并跟随云台；下档/无效档停止。 */
+  if (switch_is_up(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]))
   {
-    spin_flag = 0;
-  }
-  else if (keys & CHASSIS_SPINON_L_KEY)
-  {
-    spin_flag = 1;
-  }
-  else if (keys & CHASSIS_SPINON_R_KEY)
-  {
-    spin_flag = 2;
-  }
-  else if (current_spin_key && !last_spin_key)
-  {
-    spin_flag = spin_flag == 0 ? 1 : 0;
-  }
-  last_spin_key = current_spin_key;
-
-  if (spin_flag != 0)
-  {
+    spin_flag = 1; /* CHASSIS_WZ_SET_SCALE_R：负角速度，右旋。 */
     chassis_behaviour_mode = CHASSIS_SPIN;
   }
   else if (switch_is_mid(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]))
   {
+    spin_flag = 0;
     chassis_behaviour_mode = CHASSIS_INFANTRY_FOLLOW_GIMBAL_YAW;
   }
-  else if (switch_is_down(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]))
+  else
   {
+    spin_flag = 0;
     chassis_behaviour_mode = CHASSIS_NO_MOVE;
-  }
-  else if (switch_is_up(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]))
-  {
-    chassis_behaviour_mode = CHASSIS_NO_FOLLOW_YAW;
   }
 
   // 当云台在某些模式下，像初始化， 底盘不动
