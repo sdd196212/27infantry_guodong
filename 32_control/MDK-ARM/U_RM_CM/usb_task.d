@@ -1,6 +1,7 @@
 u_rm_cm\usb_task.o: ..\USER\task\usb_task.c
 u_rm_cm\usb_task.o: ..\USER\task\usb_task.h
-u_rm_cm\usb_task.o: ..\USER\task\usb_task.h
+u_rm_cm\usb_task.o: ..\USER\task\usb_jetson.h
+u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
 u_rm_cm\usb_task.o: ../USER/user_c.h
 u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
 u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdarg.h
@@ -8,7 +9,6 @@ u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
 u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\math.h
 u_rm_cm\usb_task.o: ../USER/algorithm/arm_math.h
 u_rm_cm\usb_task.o: ../Drivers/CMSIS/Include/core_cm4.h
-u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
 u_rm_cm\usb_task.o: ../Drivers/CMSIS/Include/cmsis_version.h
 u_rm_cm\usb_task.o: ../Drivers/CMSIS/Include/cmsis_compiler.h
 u_rm_cm\usb_task.o: ../Drivers/CMSIS/Include/cmsis_armcc.h
@@ -90,6 +90,7 @@ u_rm_cm\usb_task.o: ../USER/user_laser.h
 u_rm_cm\usb_task.o: ../USER/user_rng.h
 u_rm_cm\usb_task.o: ../USER/task/CAN_receive.h
 u_rm_cm\usb_task.o: ../USER/task/user_task.h
+u_rm_cm\usb_task.o: ../USER/task/usb_task.h
 u_rm_cm\usb_task.o: ../USER/task/power_task.h
 u_rm_cm\usb_task.o: ../USER/task/rgb_task.h
 u_rm_cm\usb_task.o: ../USER/task/INS_task.h

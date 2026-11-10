@@ -93,7 +93,7 @@ u_rm_cm\chassis_behaviour.o: ../USER/user_laser.h
 u_rm_cm\chassis_behaviour.o: ../USER/user_rng.h
 u_rm_cm\chassis_behaviour.o: ../USER/task/user_task.h
 u_rm_cm\chassis_behaviour.o: ../USER/task/usb_task.h
-u_rm_cm\chassis_behaviour.o: ../USER/task/usb_task.h
+u_rm_cm\chassis_behaviour.o: ../USER/task/usb_jetson.h
 u_rm_cm\chassis_behaviour.o: ../USER/task/power_task.h
 u_rm_cm\chassis_behaviour.o: ../USER/task/rgb_task.h
 u_rm_cm\chassis_behaviour.o: ../USER/task/INS_task.h

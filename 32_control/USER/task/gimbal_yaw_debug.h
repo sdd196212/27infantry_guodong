@@ -13,6 +13,8 @@ typedef struct
     uint32_t max_loop_dt_ms;
     float angle;
     float angle_set;
+    float test_target; /* Unfiltered sine target, rad; compare with angle_set. */
+    uint8_t test_active;
     float relative_angle;
     float rate;
     float rate_set;

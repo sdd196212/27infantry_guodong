@@ -90,7 +90,7 @@ u_rm_cm\freertos.o: ../USER/user_rng.h
 u_rm_cm\freertos.o: ../USER/task/CAN_receive.h
 u_rm_cm\freertos.o: ../USER/task/user_task.h
 u_rm_cm\freertos.o: ../USER/task/usb_task.h
-u_rm_cm\freertos.o: ../USER/task/usb_task.h
+u_rm_cm\freertos.o: ../USER/task/usb_jetson.h
 u_rm_cm\freertos.o: ../USER/task/power_task.h
 u_rm_cm\freertos.o: ../USER/task/rgb_task.h
 u_rm_cm\freertos.o: ../USER/task/INS_task.h

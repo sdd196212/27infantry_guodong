@@ -24,16 +24,6 @@
 #include "fifo.h"
 
 
-// #include "voltage_task.h"
-
-//用于存储最后一帧的接收内容
-uint8_t usb_rxbuffer[USB_RXLENGTH];
-
-#define SET_OUTPUT_AUTO_HEDER 0x5A
-
-
-
-
 #define USART_RX_BUF_LENGHT 512
 #define USART1_FIFO_BUF_LENGTH 1024
 
@@ -42,42 +32,13 @@ fifo_s_t usart1_fifo;
 uint8_t usart1_fifo_buf[USART1_FIFO_BUF_LENGTH];
 
 
-static uint8_t usb_buf[256];
-static const char status[2][7] = {"OK", "ERROR!"};
-const error_t *error_list_usb_local;
-
-extern shoot_control_t shoot_control; // 射击数据
 extern gimbal_control_t gimbal_control;
-
-extern uint8_t UserRxBufferFS[APP_RX_DATA_SIZE];
-extern uint8_t UserTxBufferFS[APP_TX_DATA_SIZE];
-
-extern USBD_HandleTypeDef hUsbDeviceFS;
 extern ext_game_robot_state_t robot_state;
-
-
-
-extern shoot_control_t shoot_control; // 射击数据
-VcpRx_t USB_Temp={
-	.rxlen = 0,
-	.flag = 0
-};
-
-
-
 
 SendAoto USB_RxAutoNode;
 SendPacket USB_RxDataNode;
 OutputAUTOData_s OutputAUTOData;
 SendShoot USB_RxShootNode;
-
-static const fp32 *gimbal_INT_gyro_angle_point;
-static const fp32 *gimbal_INT_accel_angle_point;
-static const fp32 *gimbal_INT_angle_angle_point;
-static fp32 gimbal_mag[3];
-const fp32 *gimbal_INT_angle_point;
-
-
 
 float linear_x_auto;
 float linear_y_auto;
@@ -87,13 +48,6 @@ uint8_t position_x_auto;
 uint8_t position_y_auto;
 uint8_t mode_auto;
 
-pid_type_def Input_radians;
-pid_type_def PITCH_PID;
-fp32 INT_Yaw_angle,INT_TargetYaw,INT_Pitch_angle,INT_TargetPitch;
-fp32 pid[3]={0.1f,0.0f,0.0f};
-uint8_t data[6]={0x01,0x02,0x03,0x04,0xd4,0x5e};
-
-
 static LastSendTime_t LAST_SEND_TIME;
 
 /**
@@ -102,26 +56,18 @@ static LastSendTime_t LAST_SEND_TIME;
  * @param argument
  */
 void usb_task(void const *argument)
-{	
-	Usart1Init();
-  MX_USB_DEVICE_Init();
-	static const fp32 Radian_PID[3]={0.05,0,0};//0.05,0,0
-	static const fp32 Pitch[3]={0.10,0,0};
-	PID_init(&Input_radians,PID_POSITION,Radian_PID,RADIAN_SPEED_PID_MAX_OUT,RADIAN_SPEED_PID_MAX_IOUT);
-	PID_init(&PITCH_PID,PID_POSITION,Pitch,RADIAN_SPEED_PID_MAX_OUT,RADIAN_SPEED_PID_MAX_IOUT);
-	Kalman_Init();
-	gimbal_INT_angle_point = get_INS_angle_point();
-	error_list_usb_local = get_error_list_point();
-
-  while (1)
-  {
-		osDelay(5);
-		DataUnpack();																				
-		usb_rxdata_printf();
-		cmd();
-	    auto_to_usart1();
-
-  }
+{
+    (void)argument;
+    usb_jetson_init();
+    Usart1Init();
+    MX_USB_DEVICE_Init();
+    while (1) {
+        osDelay(5);
+        DataUnpack();
+        usb_rxdata_printf();
+        cmd();
+        auto_to_usart1();
+    }
 }
 
 //串口初始化
@@ -244,7 +190,7 @@ void DataUnpack(void)
 
 void cmd()
 {
-	  if ((HAL_GetTick() - LAST_SEND_TIME.Imu) >= 100) { 
+	  if ((HAL_GetTick() - LAST_SEND_TIME.Imu) >= USB_JETSON_TX_PERIOD_MS) {
 		   LAST_SEND_TIME.Imu = HAL_GetTick();                                  
 		   usb_send_auto();                                                  
 		}         
@@ -329,150 +275,59 @@ void auto_to_usart1(void)
 // * @retval     None
 // */
 
-void usb_send_auto()
+/* Bench feedback only: controller-native attitude; no coordinate alignment
+ * is implied. Speed is unavailable (0), not a fabricated measured value. */
+void usb_send_auto(void)
 {
-	    OutputAUTOData.header = SET_OUTPUT_AUTO_HEDER;
-		if( robot_state.robot_id == 3)
-		{
-			OutputAUTOData.detect_color = 1;
-		}
-		else if(robot_state.robot_id == 103)
-		{
-			OutputAUTOData.detect_color = 0;
-		}
-		OutputAUTOData.reset_tracker = 0; 
-
-        OutputAUTOData.checksum = PY_CRC_16_T8_USB_i((uint8_t *)&OutputAUTOData,sizeof(OutputAUTOData_s) - sizeof(OutputAUTOData.checksum));
-        CDC_Transmit_FS((uint8_t *)&OutputAUTOData, sizeof(OutputAUTOData));
+    uint8_t tx[USB_JETSON_TX_SIZE];
+    uint8_t result, flags;
+    uint32_t saved_mask = __get_PRIMASK();
+    __disable_irq();
+    OutputAUTOData.gimbal_yaw = gimbal_control.gimbal_yaw_motor.absolute_angle;
+    OutputAUTOData.gimbal_pitch = gimbal_control.gimbal_pitch_motor.absolute_angle;
+    __set_PRIMASK(saved_mask);
+    OutputAUTOData.header = 0x5aU;
+    if (robot_state.robot_id == 3U) OutputAUTOData.detect_color = 1U;
+    else if (robot_state.robot_id == 103U) OutputAUTOData.detect_color = 0U;
+    OutputAUTOData.reset_tracker = 0U;
+    OutputAUTOData.reserved = 0U;
+    OutputAUTOData.bullet_speed = 0.0f;
+    flags = (uint8_t)OutputAUTOData.detect_color;
+    usb_jetson_encode_feedback(tx, flags, OutputAUTOData.bullet_speed,
+                              OutputAUTOData.gimbal_yaw, OutputAUTOData.gimbal_pitch);
+    OutputAUTOData.checksum = (uint16_t)(((uint16_t)tx[14] << 8) | tx[15]);
+    result = CDC_Transmit_FS(tx, sizeof(tx));
+    if (result == USBD_OK) ++usb_jetson_debug.tx_frames;
+    else if (result == USBD_BUSY) ++usb_jetson_debug.tx_busy;
+    else ++usb_jetson_debug.tx_unavailable;
 }
 
-/**
- * @brief usb发送数据 (重定义printf)
- *
- * @param fmt
- * @param ...
- */
+/* Keep the public API, but never interleave text with the Jetson binary stream. */
 void usb_printf(const char *fmt, ...)
 {
-  static va_list ap;
-  uint16_t len = 0;
-
-  va_start(ap, fmt);
-
-  len = vsprintf((char *)usb_buf, fmt, ap);
-
-  va_end(ap);
-
-  CDC_Transmit_FS(usb_buf, len);
+    (void)fmt;
+    ++usb_jetson_debug.text_suppressed;
 }
 
-
-/**
- * @brief usb接收数据
- *
- * @param uint8_t* Buf, uint32_t *Len
- * @param ...
- */
+/* Historical function name retained. Received values are observation only;
+ * USB_RxDataNode stays untouched and cannot feed the old control path. */
 void usb_rxdata_printf(void)
 {
-	uint16_t crc_data=0;
-	uint16_t get_crcdata=0;
-	uint32_t len=0;
-	uint32_t yaw_data=0;
-	uint32_t pitch_data=0;
-	uint8_t i=0;
-	INT_Yaw_angle = (*gimbal_INT_angle_point+0);
-	INT_Pitch_angle = (*(gimbal_INT_angle_point+1));
-
-	if(USB_Temp.flag)
-	{
-		crc_data = PY_CRC_16_T8_USB_i(usb_rxbuffer,USB_Temp.last_rxlen-2);
-		get_crcdata = usb_rxbuffer[USB_Temp.last_rxlen-2]<<8 | usb_rxbuffer[USB_Temp.last_rxlen-1];
-		if(crc_data == get_crcdata)		//CRC校验成功
-		{
-			USB_RxDataNode.header = usb_rxbuffer[len++];
-			USB_RxDataNode.reserved = (usb_rxbuffer[len]&0x80)>>7;
-			USB_RxDataNode.armors_num = (usb_rxbuffer[len]&0x70)>>3;
-			USB_RxDataNode.id = (usb_rxbuffer[len]&0x0e)>>1;
-			USB_RxDataNode.tracking = usb_rxbuffer[len++]&0x01;
-				if(USB_RxDataNode.tracking == 0)
-				{
-					buzzer_on(1,400);
-					USB_Temp.flag = 0;
-					USB_Temp.last_rxlen = 0;
-					USB_RxDataNode.yaw = 0;
-					USB_RxDataNode.pitch = 0;
-//					if(game_state.game_progress == 4)
-//					{	
-						//shoot_control.shoot_mode = SHOOT_STOP;//停止发弹
-//					}
-				}
-				else
-				{
-					for(i=0;i<4;i++){
-						yaw_data|=usb_rxbuffer[len++]<<i*8;
-					}
-					USB_RxDataNode.u32_yaw = yaw_data;
-					for(i=0;i<4;i++){
-						pitch_data|=usb_rxbuffer[len++]<<i*8;
-					}
-					USB_RxDataNode.u32_pitch = pitch_data;
-					buzzer_off();
-					//USB_RxDataNode.yaw=KalmanFilter(&kfp,USB_RxDataNode.pitch);
-				
-					if(USB_RxDataNode.yaw <= 0.05f && USB_RxDataNode.yaw >=-0.05f)
-					{
-						USB_RxDataNode.yaw=0;
-					}
-					
-	//				if(USB_RxDataNode.pitch <= 0.05f && USB_RxDataNode.pitch >=-0.05f)
-	//				{
-	//					USB_RxDataNode.pitch=0;
-	//				}
-					/**消除初次识别的大范围摆头**/
-	//				if(first_entry == 1)
-	//				{
-	//     				INT_TargetYaw = INT_Yaw_angle + first_yaw;
-	//					first_entry = 0;
-	//				}
-	//				else if(first_entry == 0)
-	//				{
-	//					INT_TargetYaw = INT_Yaw_angle + (USB_RxDataNode.yaw);
-	//				}
-					
-					
-					INT_TargetYaw = INT_Yaw_angle + (USB_RxDataNode.yaw);
-					INT_TargetPitch = (INT_Pitch_angle + (USB_RxDataNode.pitch))+0.01;
-					
-					
-					if(INT_TargetPitch >= 0.029)
-					{
-						INT_TargetPitch = 0.029;
-					}
-	//				else if(INT_TargetPitch <= -0.18)
-	//				{
-	//					INT_TargetPitch = -0.18;
-	//				}
-					
-					USB_RxDataNode.yaw_radion = PID_calc(&Input_radians,INT_Yaw_angle,INT_TargetYaw);
-					USB_RxDataNode.pitch_radion = PID_calc(&PITCH_PID,INT_Pitch_angle,INT_TargetPitch);
-		
-					
-//					if(game_state.game_progress == 4)
-//      {
-					// shoot_control.shoot_mode = SHOOT_READY_FRIC; //开始发弹
-//				}
-//				if(game_state.game_progress == 5)
-//				{
-//					shoot_control.shoot_mode = SHOOT_STOP;
-//				}
-			}
-		}
-		//数据校验成功或失败均在完成一次接收处理后，对数组内容清空
-		USB_Temp.flag = 0;
-		USB_Temp.last_rxlen = 0;
-		
-	}
+    uint8_t bytes[APP_RX_DATA_SIZE];
+    static uint32_t previous_epoch;
+    uint32_t epoch, batch;
+    uint16_t length;
+    /* Bounded work per task iteration, even if the host continuously transmits. */
+    for (batch = 0; batch < CDC_RX_QUEUE_SIZE / APP_RX_DATA_SIZE; ++batch) {
+        length = CDC_Read_FS(bytes, sizeof(bytes), &epoch);
+        if (epoch != previous_epoch) {
+            usb_jetson_reset_stream();
+            previous_epoch = epoch;
+        }
+        if (length == 0U) break;
+        usb_jetson_receive(bytes, length, HAL_GetTick());
+    }
+    usb_jetson_poll(HAL_GetTick());
 }
 
 //CRC16-USB校验方式
@@ -495,40 +350,5 @@ uint16_t PY_CRC_16_T8_USB_i(uint8_t *di, uint32_t len)
     }
     return data_t ^ 0xFFFF;
 }
-
-
-Kalman kfp;
-
-
-void Kalman_Init()
-{
-	kfp.Last_P = 0.5;			
-	kfp.Now_P = 0;		
-	kfp.out = 0;			
-	kfp.Kg = 0;		
-	kfp.Q = 2;
-	kfp.R = 1;    
-}
-
-/**
- *卡尔曼滤波器
- *@param 	Kalman *kfp 卡尔曼结构体参数
- *   			float input 需要滤波的参数的测量值（即传感器的采集值）
- *@return 滤波后的参数（最优值）
- */
-float KalmanFilter(Kalman *kfp,float input)
-{
-   //预测协方差方程：k时刻系统估算协方差 = k-1时刻的系统协方差 + 过程噪声协方差
-   kfp->Now_P = kfp->Last_P + kfp->Q;
-   //卡尔曼增益方程：卡尔曼增益 = k时刻系统估算协方差 / （k时刻系统估算协方差 + 观测噪声协方差）
-   kfp->Kg = kfp->Now_P / (kfp->Now_P + kfp->R);
-   //更新最优值方程：k时刻状态变量的最优值 = 状态变量的预测值 + 卡尔曼增益 * （测量值 - 状态变量的预测值）
-   kfp->out = kfp->out + kfp->Kg * (input -kfp->out);//因为这一次的预测值就是上一次的输出值
-   //更新协方差方程: 本次的系统协方差付给 kfp->LastP 威下一次运算准备。
-   kfp->Last_P = (1-kfp->Kg) * kfp->Now_P;
-   return kfp->out;
-}
-
-
 
 

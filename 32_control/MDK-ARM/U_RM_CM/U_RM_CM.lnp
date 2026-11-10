@@ -36,6 +36,7 @@
 "u_rm_cm\user_laser.o"
 "u_rm_cm\user_rng.o"
 "u_rm_cm\user_draw.o"
+"u_rm_cm\usb_jetson.o"
 "u_rm_cm\usb_task.o"
 "u_rm_cm\detect_task.o"
 "u_rm_cm\power_task.o"

@@ -90,7 +90,7 @@ u_rm_cm\user_imu_pwm.o: ..\USER\user_rng.h
 u_rm_cm\user_imu_pwm.o: ../USER/task/CAN_receive.h
 u_rm_cm\user_imu_pwm.o: ../USER/task/user_task.h
 u_rm_cm\user_imu_pwm.o: ../USER/task/usb_task.h
-u_rm_cm\user_imu_pwm.o: ../USER/task/usb_task.h
+u_rm_cm\user_imu_pwm.o: ../USER/task/usb_jetson.h
 u_rm_cm\user_imu_pwm.o: ../USER/task/power_task.h
 u_rm_cm\user_imu_pwm.o: ../USER/task/rgb_task.h
 u_rm_cm\user_imu_pwm.o: ../USER/task/INS_task.h

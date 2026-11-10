@@ -82,6 +82,7 @@ static fp32 motor_ecd_to_angle_change(uint16_t ecd, uint16_t offset_ecd);
  * @brief          设置云台控制设定值，控制值是通过gimbal_behaviour_control_set函数设置的
  */
 static void gimbal_set_control(gimbal_control_t *set_control);
+static bool_t gimbal_yaw_sine_test_control(gimbal_control_t *control);
 /**
  * @brief          控制循环，根据控制设定值，计算电机电流值，进行控制
  */
@@ -782,7 +783,11 @@ static void gimbal_set_control(gimbal_control_t *set_control)
 
   gimbal_behaviour_control_set(&add_yaw_angle, &add_pitch_angle, set_control);
   // yaw电机模式控制
-  if (set_control->gimbal_yaw_motor.gimbal_motor_mode == GIMBAL_MOTOR_RAW)
+  if (gimbal_yaw_sine_test_control(set_control))
+  {
+    // 测试接管 yaw 目标；pitch 继续使用下方的原有控制路径。
+  }
+  else if (set_control->gimbal_yaw_motor.gimbal_motor_mode == GIMBAL_MOTOR_RAW)
   {
     // raw模式下，直接发送控制值
     set_control->gimbal_yaw_motor.raw_cmd_current = add_yaw_angle;
@@ -900,6 +905,63 @@ static void gimbal_absolute_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, 
  * @param[out]     gimbal_motor:yaw电机或者pitch电机
  * @retval         none
  */
+
+static bool_t gimbal_yaw_sine_test_control(gimbal_control_t *control)
+{
+    static bool_t active = 0;
+    static uint32_t previous_tick = 0U;
+    static fp32 center = 0.0f;
+    static fp32 phase_cycles = 0.0f;
+    gimbal_motor_t *yaw;
+    uint32_t now;
+    bool_t enabled;
+    fp32 desired;
+
+    if (control == NULL || control->gimbal_rc_ctrl == NULL) return 0;
+    yaw = &control->gimbal_yaw_motor;
+    enabled = GIMBAL_YAW_SINE_TEST_ENABLE &&
+        switch_is_mid(control->gimbal_rc_ctrl->rc.s[GIMBAL_YAW_SINE_TEST_SWITCH_CHANNEL]) &&
+        !switch_is_down(control->gimbal_rc_ctrl->rc.s[GIMBAL_MODE_CHANNEL]) &&
+        !toe_is_error(DBUS_TOE) && yaw->gimbal_motor_mode == GIMBAL_MOTOR_GYRO;
+
+    if (!enabled)
+    {
+        gimbal_yaw_debug.test_active = 0U;
+        if (!active) return 0;
+        active = 0;
+        yaw->absolute_angle_set = yaw->absolute_angle;
+        yaw->relative_angle_set = yaw->relative_angle;
+        gimbal_PID_clear(&yaw->gimbal_motor_absolute_angle_pid);
+        PID_clear(&yaw->gimbal_motor_gyro_pid);
+        // RAW/校准仍执行原始指令，闭环退出当周期保持当前角度。
+        return yaw->gimbal_motor_mode != GIMBAL_MOTOR_RAW;
+    }
+
+    now = HAL_GetTick();
+    if (!active)
+    {
+        active = 1;
+        center = yaw->absolute_angle;
+        phase_cycles = 0.0f;
+        yaw->absolute_angle_set = center;
+        gimbal_PID_clear(&yaw->gimbal_motor_absolute_angle_pid);
+        PID_clear(&yaw->gimbal_motor_gyro_pid);
+    }
+    else
+    {
+        // 使用真实时间而非调用次数；无符号差值支持 HAL tick 回绕。
+        phase_cycles = fmodf(phase_cycles + (fp32)(now - previous_tick) * 0.001f *
+                            GIMBAL_YAW_SINE_TEST_FREQUENCY_HZ, 1.0f);
+    }
+    previous_tick = now;
+    desired = rad_format(center + GIMBAL_YAW_SINE_TEST_AMPLITUDE_DEG * (PI / 180.0f) *
+                         sinf(2.0f * PI * phase_cycles));
+    gimbal_yaw_debug.test_target = desired;
+    gimbal_yaw_debug.test_active = 1U;
+    // 仅生成原始目标，继续经过现有角度斜率及目标超前量限制。
+    gimbal_absolute_angle_limit(yaw, rad_format(desired - yaw->absolute_angle_set), User_yaw);
+    return 1;
+}
 
 static void gimbal_relative_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, unsigned char set)
 {

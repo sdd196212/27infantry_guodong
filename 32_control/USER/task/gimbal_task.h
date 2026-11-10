@@ -70,7 +70,7 @@
 
 // yaw 角度环 角度由陀螺仪解算 PID参数以及 PID最大输出，积分输出
 
-#define YAW_GYRO_ABSOLUTE_PID_KP 6.0f
+#define YAW_GYRO_ABSOLUTE_PID_KP 7.0f
 
 #define YAW_GYRO_ABSOLUTE_PID_KI 0.0f
 
@@ -129,7 +129,7 @@
 // 遥控器输入死区，因为遥控器存在差异，摇杆在中间，其值不一定为零
 #define RC_DEADBAND 10
 
-#define YAW_RC_SEN -0.0005f
+#define YAW_RC_SEN -0.000005f
 #define YAW_RC_SEN_AIMING	-0.000001f
 
 // yaw 新增输入允许的目标超前量（rad），必须大于 0 且小于 PI。
@@ -159,9 +159,16 @@
 #define GIMBAL_YAW_TELEMETRY_ENABLE 1
 #define GIMBAL_YAW_TELEMETRY_PERIOD_MS 20
 
+// yaw 跟随测试：左侧拨杆 s[1] 中档，且 yaw 已进入绝对角闭环后生效。
+// 幅度为峰值（±20°，峰峰值40°）；正弦目标仍经过角度斜率限制。
+#define GIMBAL_YAW_SINE_TEST_ENABLE 1
+#define GIMBAL_YAW_SINE_TEST_SWITCH_CHANNEL 1
+#define GIMBAL_YAW_SINE_TEST_FREQUENCY_HZ 3.0f
+#define GIMBAL_YAW_SINE_TEST_AMPLITUDE_DEG 20.0f
+
 // 目标角度斜率：rad/s。每周期最多接受 rate * 实测周期的角度增量。
 // RAW/校准不经过角度限制；PID 电流/力矩只保留幅值保护，不再做输出斜率限制。
-#define GIMBAL_YAW_ANGLE_RATE_RAD_S 4.0f
+#define GIMBAL_YAW_ANGLE_RATE_RAD_S 7.0f
 #define GIMBAL_PITCH_ANGLE_RATE_RAD_S 1.0f
 // 调度长时间暂停后不一次性补足角度，最多按 10 ms 接受本次输入。
 #define GIMBAL_ANGLE_RATE_MAX_DT_S 0.010f

@@ -1345,6 +1345,11 @@
               <FilePath>..\USER\task\user_draw.c</FilePath>
             </File>
             <File>
+              <FileName>usb_jetson.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\USER\task\usb_jetson.c</FilePath>
+            </File>
+            <File>
               <FileName>usb_task.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\USER\task\usb_task.c</FilePath>

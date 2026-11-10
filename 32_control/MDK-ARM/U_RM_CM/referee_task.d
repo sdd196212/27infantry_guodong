@@ -92,7 +92,7 @@ u_rm_cm\referee_task.o: ../USER/user_rng.h
 u_rm_cm\referee_task.o: ../USER/task/CAN_receive.h
 u_rm_cm\referee_task.o: ../USER/task/user_task.h
 u_rm_cm\referee_task.o: ../USER/task/usb_task.h
-u_rm_cm\referee_task.o: ../USER/task/usb_task.h
+u_rm_cm\referee_task.o: ../USER/task/usb_jetson.h
 u_rm_cm\referee_task.o: ../USER/task/power_task.h
 u_rm_cm\referee_task.o: ../USER/task/rgb_task.h
 u_rm_cm\referee_task.o: ../USER/task/INS_task.h

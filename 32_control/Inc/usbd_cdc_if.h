@@ -48,9 +48,10 @@
   * @{
   */
 /* Define size for the receive and transmit buffer over CDC */
-#define APP_RX_DATA_SIZE  2048
-#define APP_TX_DATA_SIZE  2048
+#define APP_RX_DATA_SIZE  64
+#define APP_TX_DATA_SIZE  64
 /* USER CODE BEGIN EXPORTED_DEFINES */
+#define CDC_RX_QUEUE_SIZE 512U
 
 /* USER CODE END EXPORTED_DEFINES */
 
@@ -64,6 +65,13 @@
   */
 
 /* USER CODE BEGIN EXPORTED_TYPES */
+typedef struct {
+  uint32_t rx_bytes;
+  uint32_t rx_overflows;
+  uint32_t rx_dropped_bytes;
+  uint32_t rx_epoch;
+  uint32_t tx_completed;
+} cdc_link_debug_t;
 
 /* USER CODE END EXPORTED_TYPES */
 
@@ -93,6 +101,7 @@
 extern USBD_CDC_ItfTypeDef USBD_Interface_fops_FS;
 
 /* USER CODE BEGIN EXPORTED_VARIABLES */
+extern volatile cdc_link_debug_t cdc_link_debug;
 
 /* USER CODE END EXPORTED_VARIABLES */
 
@@ -108,6 +117,9 @@ extern USBD_CDC_ItfTypeDef USBD_Interface_fops_FS;
 uint8_t CDC_Transmit_FS(uint8_t* Buf, uint16_t Len);
 
 /* USER CODE BEGIN EXPORTED_FUNCTIONS */
+/* Nonblocking; at most APP_RX_DATA_SIZE bytes. A changed epoch means a stream gap.
+ * CDC_Transmit_FS copies accepted data; callers may reuse Buf after it returns. */
+uint16_t CDC_Read_FS(uint8_t *out, uint16_t capacity, uint32_t *epoch);
 
 /* USER CODE END EXPORTED_FUNCTIONS */
 

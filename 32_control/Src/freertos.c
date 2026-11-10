@@ -144,7 +144,7 @@ void MX_FREERTOS_Init(void) {
   /* add threads, ... */
 
   //  // usb数据发�?�任�??
-  osThreadDef(USBTask, usb_task, osPriorityNormal, 0, 128);
+  osThreadDef(USBTask, usb_task, osPriorityNormal, 0, 256);
   usb_task_handle = osThreadCreate(osThread(USBTask), NULL);
 
 	//У������������ֹ��������ͻȻ��������У�����?

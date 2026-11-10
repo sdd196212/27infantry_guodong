@@ -1,7 +1,7 @@
 #ifndef __USB_TASK_H
 #define __USB_TASK_H
 
-#include "usb_task.h"
+#include "usb_jetson.h"
 #include "user_c.h"
 
 #if defined ( __CC_ARM   )
@@ -9,7 +9,7 @@
 #endif
 
 
-#define USB_RXLENGTH		256
+
 
 
 #define FRAME_HEADER_LEN 2
@@ -26,20 +26,15 @@ void cmd(void);
 
 uint16_t PY_CRC_16_T8_USB_i(uint8_t *di, uint32_t len);
 
-extern uint8_t usb_rxbuffer[256];
 
 
-typedef struct{
-	uint32_t rxlen;
-	uint32_t last_rxlen;
-	uint32_t flag;
-}VcpRx_t;
+
 typedef struct
 {
     uint32_t Imu;
 } LastSendTime_t;
 
-extern VcpRx_t USB_Temp;
+
 
 extern float linear_x_auto;
 extern float linear_y_auto;
@@ -109,44 +104,19 @@ typedef struct
 	uint8_t reset_tracker:1;
 	uint8_t reserved:6;
 	
-    uint16_t checksum;
+    float bullet_speed;
+    float gimbal_yaw;
+    float gimbal_pitch;
+    uint16_t checksum; /* Native diagnostic value; explicit serializer sets wire order. */
 }OutputAUTOData_s;
 #pragma pack(pop)
 
 extern OutputAUTOData_s OutputAUTOData;
 
+/* Legacy control mailbox: the Jetson observation link never writes it. */
 extern SendPacket USB_RxDataNode;
 extern SendShoot USB_RxShootNode;
 extern SendAoto USB_RxAutoNode;
-
-// radian 角度环 PID参数以及 PID最大输出，积分输出
-#define RADIAN_SPEED_PID_KP 1.5f
-#define RADIAN_SPEED_PID_KI 0.0f
-#define RADIAN_SPEED_PID_KD 0.0f
-#define RADIAN_SPEED_PID_MAX_OUT 10.0f
-#define RADIAN_SPEED_PID_MAX_IOUT 100.0f
-
-
-
-typedef unsigned char Kalman_U8;
-typedef unsigned short int Kalman_U16;
-typedef unsigned long int Kalman_U32;
-typedef float Kalman_F8;
- 
-typedef struct 
-{
-    float Last_P;//上次估算协方差 不可以为0 ! ! ! ! ! 
-    float Now_P;//当前估算协方差
-    float out;//卡尔曼滤波器输出
-    float Kg;//卡尔曼增益
-    float Q;//过程噪声协方差
-    float R;//观测噪声协方差
-}Kalman;
-
-void Kalman_Init(void);
-float KalmanFilter(Kalman *kfp,float input);
-
-extern Kalman kfp;
 
 extern void Usart1Init(void);
 

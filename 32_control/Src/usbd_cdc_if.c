@@ -22,7 +22,7 @@
 #include "usbd_cdc_if.h"
 
 /* USER CODE BEGIN INCLUDE */
-#include "usb_task.h"
+#include <string.h>
 /* USER CODE END INCLUDE */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -94,6 +94,19 @@ uint8_t UserRxBufferFS[APP_RX_DATA_SIZE];
 uint8_t UserTxBufferFS[APP_TX_DATA_SIZE];
 
 /* USER CODE BEGIN PRIVATE_VARIABLES */
+/* USB IRQ produces; USB task consumes inside a bounded interrupt critical section. */
+static uint8_t rx_ring[CDC_RX_QUEUE_SIZE];
+static volatile uint16_t rx_head, rx_tail, rx_count;
+static uint8_t line_coding[7] = {0x00, 0xc2, 0x01, 0x00, 0x00, 0x00, 0x08};
+volatile cdc_link_debug_t cdc_link_debug;
+
+/* Called only in the USB IRQ, or with interrupts masked. */
+static void cdc_reset_rx(void)
+{
+    rx_head = rx_tail = rx_count = 0;
+    ++cdc_link_debug.rx_epoch;
+}
+
 
 /* USER CODE END PRIVATE_VARIABLES */
 
@@ -152,6 +165,7 @@ USBD_CDC_ItfTypeDef USBD_Interface_fops_FS =
 static int8_t CDC_Init_FS(void)
 {
   /* USER CODE BEGIN 3 */
+  cdc_reset_rx();
   /* Set Application Buffers */
   USBD_CDC_SetTxBuffer(&hUsbDeviceFS, UserTxBufferFS, 0);
   USBD_CDC_SetRxBuffer(&hUsbDeviceFS, UserRxBufferFS);
@@ -166,6 +180,7 @@ static int8_t CDC_Init_FS(void)
 static int8_t CDC_DeInit_FS(void)
 {
   /* USER CODE BEGIN 4 */
+  cdc_reset_rx();
   return (USBD_OK);
   /* USER CODE END 4 */
 }
@@ -220,11 +235,13 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
   /* 6      | bDataBits  |   1   | Number Data bits (5, 6, 7, 8 or 16).          */
   /*******************************************************************************/
     case CDC_SET_LINE_CODING:
-
+      if (pbuf == NULL || length != sizeof(line_coding)) return USBD_FAIL;
+      memcpy(line_coding, pbuf, sizeof(line_coding));
     break;
 
     case CDC_GET_LINE_CODING:
-
+      if (pbuf == NULL || length != sizeof(line_coding)) return USBD_FAIL;
+      memcpy(pbuf, line_coding, sizeof(line_coding));
     break;
 
     case CDC_SET_CONTROL_LINE_STATE:
@@ -261,31 +278,25 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
 static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
 {
   /* USER CODE BEGIN 6 */
-	//计算USB发送数据的总长度
-	USB_Temp.rxlen = USB_Temp.rxlen + (*Len);
-	
-	//判断接收长度是否超过硬件最高存储上限，同时判断数据量结尾倒数第4和第3是否是\r\n（添加CRC校验代码两位，数据照常接收）
-	if(	USB_Temp.rxlen < APP_RX_DATA_SIZE \
-			&& UserRxBufferFS[USB_Temp.rxlen - 4] != 0x0d \
-			&& UserRxBufferFS[USB_Temp.rxlen - 3] != 0x0a)
-	{
-		USBD_CDC_SetRxBuffer(&hUsbDeviceFS,UserRxBufferFS + USB_Temp.rxlen);
-		USBD_CDC_ReceivePacket(&hUsbDeviceFS);
-	}else{
-		UserRxBufferFS[USB_Temp.rxlen] = 0;
-		memcpy(usb_rxbuffer,UserRxBufferFS,USB_Temp.rxlen);
-		USB_Temp.flag=1;
-		USB_Temp.last_rxlen = USB_Temp.rxlen;
-		USB_Temp.rxlen=0;
-		memset(UserRxBufferFS,0,APP_RX_DATA_SIZE);
-		USBD_CDC_SetRxBuffer(&hUsbDeviceFS,UserRxBufferFS);
-		USBD_CDC_ReceivePacket(&hUsbDeviceFS);
-	}
-//	USBD_CDC_SetRxBuffer(&hUsbDeviceFS, &Buf[0]);
-//	USBD_CDC_ReceivePacket(&hUsbDeviceFS);
-	
-  
-  return (USBD_OK);
+  uint32_t i;
+  if (Buf != NULL && Len != NULL) {
+    cdc_link_debug.rx_bytes += *Len;
+    if (*Len > APP_RX_DATA_SIZE || *Len > (uint32_t)(CDC_RX_QUEUE_SIZE - rx_count)) {
+      ++cdc_link_debug.rx_overflows;
+      cdc_link_debug.rx_dropped_bytes += rx_count + *Len;
+      /* A stream gap invalidates all queued bytes, never splice across it. */
+      cdc_reset_rx();
+    } else {
+      for (i = 0; i < *Len; ++i) {
+        rx_ring[rx_head] = Buf[i];
+        rx_head = (uint16_t)((rx_head + 1U) % CDC_RX_QUEUE_SIZE);
+      }
+      rx_count = (uint16_t)(rx_count + *Len);
+    }
+  }
+  USBD_CDC_SetRxBuffer(&hUsbDeviceFS, UserRxBufferFS);
+  USBD_CDC_ReceivePacket(&hUsbDeviceFS);
+  return USBD_OK;
   /* USER CODE END 6 */
 }
 
@@ -302,16 +313,29 @@ static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
   */
 uint8_t CDC_Transmit_FS(uint8_t* Buf, uint16_t Len)
 {
-  uint8_t result = USBD_OK;
   /* USER CODE BEGIN 7 */
-  USBD_CDC_HandleTypeDef *hcdc = (USBD_CDC_HandleTypeDef*)hUsbDeviceFS.pClassData;
-  if (hcdc->TxState != 0){
-    return USBD_BUSY;
+  uint8_t result = USBD_FAIL;
+  uint32_t saved_mask = __get_PRIMASK();
+  USBD_CDC_HandleTypeDef *hcdc;
+  __disable_irq();
+  if (Buf != NULL && Len > 0U && Len <= APP_TX_DATA_SIZE &&
+      hUsbDeviceFS.dev_state == USBD_STATE_CONFIGURED &&
+      hUsbDeviceFS.classId < USBD_MAX_SUPPORTED_CLASS) {
+    hcdc = (USBD_CDC_HandleTypeDef *)hUsbDeviceFS.pClassDataCmsit[hUsbDeviceFS.classId];
+    if (hcdc != NULL) {
+      if (hcdc->TxState != 0U) {
+        result = USBD_BUSY;
+      } else {
+        /* The USB class retains this pointer until the IN transfer completes. */
+        memcpy(UserTxBufferFS, Buf, Len);
+        USBD_CDC_SetTxBuffer(&hUsbDeviceFS, UserTxBufferFS, Len);
+        result = USBD_CDC_TransmitPacket(&hUsbDeviceFS);
+      }
+    }
   }
-  USBD_CDC_SetTxBuffer(&hUsbDeviceFS, Buf, Len);
-  result = USBD_CDC_TransmitPacket(&hUsbDeviceFS);
-  /* USER CODE END 7 */
+  __set_PRIMASK(saved_mask);
   return result;
+  /* USER CODE END 7 */
 }
 
 /**
@@ -330,6 +354,7 @@ static int8_t CDC_TransmitCplt_FS(uint8_t *Buf, uint32_t *Len, uint8_t epnum)
 {
   uint8_t result = USBD_OK;
   /* USER CODE BEGIN 13 */
+  ++cdc_link_debug.tx_completed;
   UNUSED(Buf);
   UNUSED(Len);
   UNUSED(epnum);
@@ -338,6 +363,26 @@ static int8_t CDC_TransmitCplt_FS(uint8_t *Buf, uint32_t *Len, uint8_t epnum)
 }
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_IMPLEMENTATION */
+uint16_t CDC_Read_FS(uint8_t *out, uint16_t capacity, uint32_t *epoch)
+{
+  uint16_t n = 0;
+  uint32_t saved_mask = __get_PRIMASK();
+  __disable_irq();
+  if (hUsbDeviceFS.dev_state != USBD_STATE_CONFIGURED) {
+    if (rx_count != 0U) cdc_reset_rx();
+  } else if (out != NULL) {
+    if (capacity > APP_RX_DATA_SIZE) capacity = APP_RX_DATA_SIZE;
+    while (n < capacity && rx_count != 0U) {
+      out[n++] = rx_ring[rx_tail];
+      rx_tail = (uint16_t)((rx_tail + 1U) % CDC_RX_QUEUE_SIZE);
+      --rx_count;
+    }
+  }
+  if (epoch != NULL) *epoch = cdc_link_debug.rx_epoch;
+  __set_PRIMASK(saved_mask);
+  return n;
+}
+
 
 /* USER CODE END PRIVATE_FUNCTIONS_IMPLEMENTATION */
 
