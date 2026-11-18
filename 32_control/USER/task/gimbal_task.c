@@ -17,6 +17,8 @@
 #include "user_c.h"
 #include "dm_gimbal_pitch.h"
 #include "gimbal_yaw_debug.h"
+#include "usb_jetson.h"
+#include "smc_controller.h"
 
 extern TIM_HandleTypeDef htim8;
 
@@ -82,7 +84,10 @@ static fp32 motor_ecd_to_angle_change(uint16_t ecd, uint16_t offset_ecd);
  * @brief          设置云台控制设定值，控制值是通过gimbal_behaviour_control_set函数设置的
  */
 static void gimbal_set_control(gimbal_control_t *set_control);
-static bool_t gimbal_yaw_sine_test_control(gimbal_control_t *control);
+static bool_t gimbal_jetson_control(gimbal_control_t *control);
+#if GIMBAL_YAW_CONTROL_ALGORITHM == GIMBAL_YAW_CONTROL_SMC
+static void gimbal_yaw_smc_angle_control(gimbal_motor_t *gimbal_motor);
+#endif
 /**
  * @brief          控制循环，根据控制设定值，计算电机电流值，进行控制
  */
@@ -144,6 +149,10 @@ static void J_scope_gimbal_test(void);
 
 // 云台控制所有相关数据
 gimbal_control_t gimbal_control;
+
+#if GIMBAL_YAW_CONTROL_ALGORITHM == GIMBAL_YAW_CONTROL_SMC
+static smc_controller_t yaw_smc_controller;
+#endif
 
 //键位对应的内容
 gimbal_Aiming_Mode key_content;
@@ -610,6 +619,10 @@ static void gimbal_init(gimbal_control_t *init)
   init->gimbal_pitch_motor.relative_angle_set = init->gimbal_pitch_motor.relative_angle;
   init->gimbal_pitch_motor.motor_gyro_set = init->gimbal_pitch_motor.motor_gyro;
 
+#if GIMBAL_YAW_CONTROL_ALGORITHM == GIMBAL_YAW_CONTROL_SMC
+  smc_controller_init(&yaw_smc_controller);
+#endif
+
 }
 
 /**
@@ -748,7 +761,19 @@ static void gimbal_mode_change_control_transit(gimbal_control_t *gimbal_mode_cha
   {
     gimbal_mode_change->gimbal_yaw_motor.relative_angle_set = gimbal_mode_change->gimbal_yaw_motor.relative_angle;
   }
-  gimbal_mode_change->gimbal_yaw_motor.last_gimbal_motor_mode = gimbal_mode_change->gimbal_yaw_motor.gimbal_motor_mode;
+#if GIMBAL_YAW_CONTROL_ALGORITHM == GIMBAL_YAW_CONTROL_SMC
+  {
+    gimbal_motor_mode_e previous_mode = gimbal_mode_change->gimbal_yaw_motor.last_gimbal_motor_mode;
+    gimbal_motor_mode_e current_mode = gimbal_mode_change->gimbal_yaw_motor.gimbal_motor_mode;
+    if (previous_mode != current_mode &&
+        (previous_mode == GIMBAL_MOTOR_GYRO || current_mode == GIMBAL_MOTOR_GYRO))
+    {
+      smc_controller_reset(&yaw_smc_controller);
+    }
+  }
+#endif
+  gimbal_mode_change->gimbal_yaw_motor.last_gimbal_motor_mode =
+      gimbal_mode_change->gimbal_yaw_motor.gimbal_motor_mode;
 
   // pitch电机状态机切换保存数据
   if (gimbal_mode_change->gimbal_pitch_motor.last_gimbal_motor_mode != GIMBAL_MOTOR_RAW && gimbal_mode_change->gimbal_pitch_motor.gimbal_motor_mode == GIMBAL_MOTOR_RAW)
@@ -781,13 +806,11 @@ static void gimbal_set_control(gimbal_control_t *set_control)
   fp32 add_yaw_angle = 0.0f;
   fp32 add_pitch_angle = 0.0f;
 
+  if (gimbal_jetson_control(set_control)) return;
+
   gimbal_behaviour_control_set(&add_yaw_angle, &add_pitch_angle, set_control);
   // yaw电机模式控制
-  if (gimbal_yaw_sine_test_control(set_control))
-  {
-    // 测试接管 yaw 目标；pitch 继续使用下方的原有控制路径。
-  }
-  else if (set_control->gimbal_yaw_motor.gimbal_motor_mode == GIMBAL_MOTOR_RAW)
+  if (set_control->gimbal_yaw_motor.gimbal_motor_mode == GIMBAL_MOTOR_RAW)
   {
     // raw模式下，直接发送控制值
     set_control->gimbal_yaw_motor.raw_cmd_current = add_yaw_angle;
@@ -906,60 +929,56 @@ static void gimbal_absolute_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, 
  * @retval         none
  */
 
-static bool_t gimbal_yaw_sine_test_control(gimbal_control_t *control)
+static bool_t gimbal_jetson_control(gimbal_control_t *control)
 {
+    static pid_type_def yaw_pid, pitch_pid;
     static bool_t active = 0;
-    static uint32_t previous_tick = 0U;
-    static fp32 center = 0.0f;
-    static fp32 phase_cycles = 0.0f;
-    gimbal_motor_t *yaw;
-    uint32_t now;
-    bool_t enabled;
-    fp32 desired;
+    static uint32_t last_frame_seq = 0;
+    const fp32 yaw_gains[3] = {AUTO_AIM_YAW_PID_KP, AUTO_AIM_YAW_PID_KI, AUTO_AIM_YAW_PID_KD};
+    const fp32 pitch_gains[3] = {AUTO_AIM_PITCH_PID_KP, AUTO_AIM_PITCH_PID_KI, AUTO_AIM_PITCH_PID_KD};
+    fp32 yaw_correction, pitch_correction;
+    uint32_t frame_seq;
 
-    if (control == NULL || control->gimbal_rc_ctrl == NULL) return 0;
-    yaw = &control->gimbal_yaw_motor;
-    enabled = GIMBAL_YAW_SINE_TEST_ENABLE &&
-        switch_is_mid(control->gimbal_rc_ctrl->rc.s[GIMBAL_YAW_SINE_TEST_SWITCH_CHANNEL]) &&
-        !switch_is_down(control->gimbal_rc_ctrl->rc.s[GIMBAL_MODE_CHANNEL]) &&
-        !toe_is_error(DBUS_TOE) && yaw->gimbal_motor_mode == GIMBAL_MOTOR_GYRO;
-
-    if (!enabled)
+    if (control == NULL || control->gimbal_rc_ctrl == NULL ||
+        !switch_is_mid(control->gimbal_rc_ctrl->rc.s[GIMBAL_AUTO_AIM_SWITCH_CHANNEL]) ||
+        switch_is_down(control->gimbal_rc_ctrl->rc.s[GIMBAL_MODE_CHANNEL]) ||
+        toe_is_error(DBUS_TOE) ||
+        control->gimbal_yaw_motor.gimbal_motor_mode != GIMBAL_MOTOR_GYRO ||
+        control->gimbal_pitch_motor.gimbal_motor_mode != GIMBAL_MOTOR_GYRO ||
+        !usb_jetson_rx.online || !usb_jetson_rx.tracking ||
+        (uint32_t)(HAL_GetTick() - usb_jetson_rx.last_rx_ms) >= USB_JETSON_RX_TIMEOUT_MS)
     {
-        gimbal_yaw_debug.test_active = 0U;
-        if (!active) return 0;
         active = 0;
-        yaw->absolute_angle_set = yaw->absolute_angle;
-        yaw->relative_angle_set = yaw->relative_angle;
-        gimbal_PID_clear(&yaw->gimbal_motor_absolute_angle_pid);
-        PID_clear(&yaw->gimbal_motor_gyro_pid);
-        // RAW/校准仍执行原始指令，闭环退出当周期保持当前角度。
-        return yaw->gimbal_motor_mode != GIMBAL_MOTOR_RAW;
+        PID_clear(&yaw_pid);
+        PID_clear(&pitch_pid);
+        return 0;
     }
 
-    now = HAL_GetTick();
+    // USB publishes online last. This higher-priority task reads a coherent
+    // frame, including its sequence number; timestamps may repeat within 1 ms.
+    frame_seq = usb_jetson_rx.frame_seq;
     if (!active)
     {
-        active = 1;
-        center = yaw->absolute_angle;
-        phase_cycles = 0.0f;
-        yaw->absolute_angle_set = center;
-        gimbal_PID_clear(&yaw->gimbal_motor_absolute_angle_pid);
-        PID_clear(&yaw->gimbal_motor_gyro_pid);
+        PID_init(&yaw_pid, PID_POSITION, yaw_gains,
+                 AUTO_AIM_YAW_PID_MAX_OUT, AUTO_AIM_YAW_PID_MAX_IOUT);
+        PID_init(&pitch_pid, PID_POSITION, pitch_gains,
+                 AUTO_AIM_PITCH_PID_MAX_OUT, AUTO_AIM_PITCH_PID_MAX_IOUT);
     }
-    else
+    if (!active || frame_seq != last_frame_seq)
     {
-        // 使用真实时间而非调用次数；无符号差值支持 HAL tick 回绕。
-        phase_cycles = fmodf(phase_cycles + (fp32)(now - previous_tick) * 0.001f *
-                            GIMBAL_YAW_SINE_TEST_FREQUENCY_HZ, 1.0f);
+        // PID_calc uses set - feedback as error. Keep yaw sign; invert pitch.
+        // Each output is a correction in radians, not an absolute angle.
+        yaw_correction = PID_calc(&yaw_pid, 0.0f, -usb_jetson_rx.yaw);
+        pitch_correction = PID_calc(&pitch_pid, 0.0f, -usb_jetson_rx.pitch);
+        control->gimbal_yaw_motor.absolute_angle_set = rad_format(
+            control->gimbal_yaw_motor.absolute_angle + yaw_correction);
+        control->gimbal_pitch_motor.absolute_angle_set =
+            control->gimbal_pitch_motor.absolute_angle + pitch_correction;
+        last_frame_seq = frame_seq;
+        active = 1;
     }
-    previous_tick = now;
-    desired = rad_format(center + GIMBAL_YAW_SINE_TEST_AMPLITUDE_DEG * (PI / 180.0f) *
-                         sinf(2.0f * PI * phase_cycles));
-    gimbal_yaw_debug.test_target = desired;
-    gimbal_yaw_debug.test_active = 1U;
-    // 仅生成原始目标，继续经过现有角度斜率及目标超前量限制。
-    gimbal_absolute_angle_limit(yaw, rad_format(desired - yaw->absolute_angle_set), User_yaw);
+    // Hold the last target between frames, but reapply the moving pitch limits.
+    gimbal_absolute_angle_limit(&control->gimbal_pitch_motor, 0.0f, User_pitch);
     return 1;
 }
 
@@ -1013,7 +1032,11 @@ static void gimbal_control_loop(gimbal_control_t *control_loop)
   }
   else if (control_loop->gimbal_yaw_motor.gimbal_motor_mode == GIMBAL_MOTOR_GYRO)
   {
+#if GIMBAL_YAW_CONTROL_ALGORITHM == GIMBAL_YAW_CONTROL_SMC
+    gimbal_yaw_smc_angle_control(&control_loop->gimbal_yaw_motor);
+#else
     gimbal_motor_absolute_angle_control(&control_loop->gimbal_yaw_motor);
+#endif
   }
   else if (control_loop->gimbal_yaw_motor.gimbal_motor_mode == GIMBAL_MOTOR_ENCONDE)
   {
@@ -1033,6 +1056,36 @@ static void gimbal_control_loop(gimbal_control_t *control_loop)
     gimbal_motor_relative_angle_control(&control_loop->gimbal_pitch_motor);
   }
 }
+
+#if GIMBAL_YAW_CONTROL_ALGORITHM == GIMBAL_YAW_CONTROL_SMC
+static void gimbal_yaw_smc_angle_control(gimbal_motor_t *gimbal_motor)
+{
+  fp32 current;
+
+  if (gimbal_motor == NULL)
+  {
+    smc_controller_reset(&yaw_smc_controller);
+    return;
+  }
+
+  if (toe_is_error(DBUS_TOE) || toe_is_error(YAW_GIMBAL_MOTOR_TOE))
+  {
+    smc_controller_reset(&yaw_smc_controller);
+    gimbal_motor->motor_gyro_set = 0.0f;
+    gimbal_motor->current_set = 0.0f;
+    gimbal_motor->given_current = 0;
+    return;
+  }
+
+  current = smc_yaw_controller_tick_rad(&yaw_smc_controller,
+                                         gimbal_motor->absolute_angle,
+                                         gimbal_motor->motor_gyro,
+                                         gimbal_motor->absolute_angle_set);
+  gimbal_motor->motor_gyro_set = 0.0f;
+  gimbal_motor->current_set = current;
+  gimbal_motor->given_current = (int16_t)current;
+}
+#endif
 
 /**
  * @brief          云台控制模式:GIMBAL_MOTOR_GYRO，使用陀螺仪计算的欧拉角进行控制
@@ -1211,8 +1264,8 @@ const gimbal_control_t * get_gimbal_control(void)
  */
 void Key_Bit_Content_Init(void)
 {
-	key_content.aiming_mode =1;
-	key_content.aiming_flag	=1;
+	key_content.aiming_mode = 0;
+	key_content.aiming_flag = 0;
 	
 	key_content.shell_cover = 0;
 	key_content.shell_flag=0;
@@ -1234,15 +1287,12 @@ void Key_Bit_Content_Init(void)
  */
 static void Key_Bit_Content(void)
 {
-	//自瞄开启or关闭
-	if(gimbal_control.gimbal_rc_ctrl->key.v & KEY_PRESSED_OFFSET_V && key_content.aiming_flag == 0)		
-	{
-		key_content.aiming_mode = !key_content.aiming_mode;
-		key_content.aiming_flag = 1;
-	}else if(!(gimbal_control.gimbal_rc_ctrl->key.v & KEY_PRESSED_OFFSET_V) && key_content.aiming_flag == 1){
-		key_content.aiming_flag = 0;
-	}
-	
+    // Keep the UI enable flag aligned with the physical left switch.
+    key_content.aiming_mode =
+        switch_is_mid(gimbal_control.gimbal_rc_ctrl->rc.s[GIMBAL_AUTO_AIM_SWITCH_CHANNEL]) &&
+        !switch_is_down(gimbal_control.gimbal_rc_ctrl->rc.s[GIMBAL_MODE_CHANNEL]) &&
+        !toe_is_error(DBUS_TOE);
+
 	//装弹盖开启或关闭
 	if((gimbal_control.gimbal_rc_ctrl->key.v & KEY_PRESSED_OFFSET_R)  && key_content.shell_flag == 0)
 	{

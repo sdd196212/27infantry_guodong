@@ -119,6 +119,27 @@
 #define YAW_CHANNEL 0
 #define PITCH_CHANNEL 1
 #define GIMBAL_MODE_CHANNEL 0
+// Left switch middle enables Jetson absolute-angle aiming.
+#define GIMBAL_AUTO_AIM_SWITCH_CHANNEL 1
+
+// Yaw absolute-angle controller selection. PID is the safe default.
+#define GIMBAL_YAW_CONTROL_PID 0U
+#define GIMBAL_YAW_CONTROL_SMC 1U
+#define GIMBAL_YAW_CONTROL_ALGORITHM GIMBAL_YAW_CONTROL_PID
+
+// Vision error PID: one update per received frame; output is angle correction (rad).
+// Ki/Kd use per-frame sums/differences in PID_calc, not time-normalized units.
+#define AUTO_AIM_YAW_PID_KP 1.0f
+#define AUTO_AIM_YAW_PID_KI 0.0f
+#define AUTO_AIM_YAW_PID_KD 0.0f
+#define AUTO_AIM_YAW_PID_MAX_OUT 2.0f
+#define AUTO_AIM_YAW_PID_MAX_IOUT 0.2f
+#define AUTO_AIM_PITCH_PID_KP 1.0f
+#define AUTO_AIM_PITCH_PID_KI 0.0f
+#define AUTO_AIM_PITCH_PID_KD 0.0f
+#define AUTO_AIM_PITCH_PID_MAX_OUT 0.5f
+#define AUTO_AIM_PITCH_PID_MAX_IOUT 0.1f
+
 
 // 掉头180 按键
 #define TURN_KEYBOARD KEY_PRESSED_OFFSET_F
@@ -159,9 +180,9 @@
 #define GIMBAL_YAW_TELEMETRY_ENABLE 1
 #define GIMBAL_YAW_TELEMETRY_PERIOD_MS 20
 
-// yaw 跟随测试：左侧拨杆 s[1] 中档，且 yaw 已进入绝对角闭环后生效。
+// Legacy yaw sine-follow test disabled; its control-loop entry has been removed.
 // 幅度为峰值（±20°，峰峰值40°）；正弦目标仍经过角度斜率限制。
-#define GIMBAL_YAW_SINE_TEST_ENABLE 1
+#define GIMBAL_YAW_SINE_TEST_ENABLE 0
 #define GIMBAL_YAW_SINE_TEST_SWITCH_CHANNEL 1
 #define GIMBAL_YAW_SINE_TEST_FREQUENCY_HZ 3.0f
 #define GIMBAL_YAW_SINE_TEST_AMPLITUDE_DEG 20.0f

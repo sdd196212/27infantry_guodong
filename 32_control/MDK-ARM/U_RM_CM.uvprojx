@@ -1350,6 +1350,11 @@
               <FilePath>..\USER\task\usb_jetson.c</FilePath>
             </File>
             <File>
+              <FileName>smc_controller.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\USER\task\smc_controller.c</FilePath>
+            </File>
+            <File>
               <FileName>usb_task.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\USER\task\usb_task.c</FilePath>

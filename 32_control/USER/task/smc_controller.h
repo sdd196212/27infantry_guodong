@@ -1,0 +1,39 @@
+#ifndef SMC_CONTROLLER_H
+#define SMC_CONTROLLER_H
+
+#include "struct_typedef.h"
+
+#define SMC_YAW_C             20.0f
+#define SMC_YAW_K             120.0f
+#define SMC_YAW_ERROR_EPS     0.001f
+#define SMC_YAW_U_MAX         25000.0f
+#define SMC_YAW_J             0.8f
+#define SMC_YAW_EPSILON       0.5f
+#define SMC_YAW_RAD_TO_DEG    57.29577951308232f
+
+typedef struct
+{
+  fp32 C;
+  fp32 K;
+  fp32 error_eps;
+  fp32 u_max;
+  fp32 J;
+  fp32 epsilon;
+  fp32 ref;
+  fp32 error;
+  fp32 dref;
+  fp32 ddref;
+  fp32 refl;
+  fp32 s;
+  fp32 u;
+  uint8_t initialized;
+} smc_controller_t;
+
+void smc_controller_init(smc_controller_t *controller);
+void smc_controller_reset(smc_controller_t *controller);
+fp32 smc_controller_tick_deg(smc_controller_t *controller,
+                             fp32 angle_deg, fp32 speed_deg_s, fp32 target_deg);
+fp32 smc_yaw_controller_tick_rad(smc_controller_t *controller,
+                                  fp32 angle_rad, fp32 speed_rad_s, fp32 target_rad);
+
+#endif

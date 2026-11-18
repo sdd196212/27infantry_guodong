@@ -98,6 +98,9 @@ void usb_jetson_receive(const uint8_t *data, uint32_t length, uint32_t now_ms)
             } else {
                 memcpy(&yaw, &yaw_bits, 4);
                 memcpy(&pitch, &pitch_bits, 4);
+                /* Invalidate before publication: the higher-priority gimbal
+                 * task must never consume angles from two different frames. */
+                usb_jetson_rx.online = 0;
                 usb_jetson_rx.yaw = yaw;
                 usb_jetson_rx.pitch = pitch;
                 usb_jetson_rx.flags = frame[1];
@@ -105,6 +108,7 @@ void usb_jetson_receive(const uint8_t *data, uint32_t length, uint32_t now_ms)
                 usb_jetson_rx.id = (frame[1] >> 1) & 7U;
                 usb_jetson_rx.armors_num = (frame[1] >> 4) & 7U;
                 usb_jetson_rx.last_rx_ms = now_ms;
+                ++usb_jetson_rx.frame_seq;
                 usb_jetson_rx.online = 1;
                 ++usb_jetson_debug.valid_frames;
             }

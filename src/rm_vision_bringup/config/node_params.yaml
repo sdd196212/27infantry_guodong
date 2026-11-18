@@ -1,0 +1,55 @@
+/camera_node:
+  ros__parameters:
+    camera_info_url: package://rm_vision_bringup/config/camera_info.yaml
+    exposure_time: 3000
+    gain: 10.0
+
+/rm_serial_driver:
+  ros__parameters:
+    timestamp_offset: 0.006
+    device_name: /dev/ttyUSB0
+    baud_rate: 115200
+    flow_control: none
+    parity: none
+    stop_bits: "1"
+
+
+/armor_detector:
+  ros__parameters:
+    engine_path: "Model/tensorrt_model/0708.engine"
+    device: "GPU"
+    detect_color: 1        # 0 = red, 1 = blue
+    debug: true            
+    # 将 tracker 预测命中点投影回图像并绘制
+    draw_prediction: true
+
+/armor_tracker:
+  ros__parameters:
+    target_frame: odom
+    max_armor_distance: 10.0
+
+    ekf:
+      sigma2_q_xyz: 0.05
+      sigma2_q_yaw: 5.0
+      sigma2_q_r: 80.0
+
+      r_xyz_factor: 4e-4
+      r_yaw: 5e-3
+
+    tracker:
+      max_match_distance: 1.0
+      max_match_yaw_diff: 1.0
+
+      tracking_thres: 5
+      lost_time_thres: 1.0
+
+    # 预测命中点与 RViz 轨迹可视化
+    predict:
+      enable: true
+      bullet_speed: 25.0
+      extra_time: 0.0
+      max_predict_time: 0.4
+
+    visualization:
+      trajectory_horizon: 1.0
+      trajectory_step: 0.02

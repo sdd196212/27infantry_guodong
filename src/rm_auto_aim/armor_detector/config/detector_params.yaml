@@ -1,0 +1,6 @@
+/armor_detector:
+  ros__parameters:
+    engine_path: "Model/tensorrt_model/0526.engine"
+    device: "GPU"
+    detect_color: 1        # 0 = red, 1 = blue
+    debug: true            # true = 发布带框图像，false = 不发布（节省资源）

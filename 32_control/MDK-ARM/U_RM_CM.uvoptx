@@ -255,6 +255,21 @@
           <WinNumber>1</WinNumber>
           <ItemText>cali_sensor</ItemText>
         </Ww>
+        <Ww>
+          <count>18</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>usb_jetson_rx,0x0A</ItemText>
+        </Ww>
+        <Ww>
+          <count>19</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>OutputAUTOData,0x10</ItemText>
+        </Ww>
+        <Ww>
+          <count>20</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>\\U_RM_CM\../USER/task/usb_task.c\OutputAUTOData.header</ItemText>
+        </Ww>
       </WatchWindow1>
       <WatchWindow2>
         <Ww>

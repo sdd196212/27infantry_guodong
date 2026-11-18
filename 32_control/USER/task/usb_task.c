@@ -309,8 +309,8 @@ void usb_printf(const char *fmt, ...)
     ++usb_jetson_debug.text_suppressed;
 }
 
-/* Historical function name retained. Received values are observation only;
- * USB_RxDataNode stays untouched and cannot feed the old control path. */
+/* Historical function name retained. Jetson frames feed absolute-angle aiming;
+ * the legacy USB_RxDataNode is not used for gimbal control. */
 void usb_rxdata_printf(void)
 {
     uint8_t bytes[APP_RX_DATA_SIZE];

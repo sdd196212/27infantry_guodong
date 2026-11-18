@@ -8,14 +8,18 @@
 #define USB_JETSON_TX_PERIOD_MS   10U
 #define USB_JETSON_RX_TIMEOUT_MS 150U
 
-/* Observation only. No actuator consumes this structure.
- * yaw/pitch retain the host's radians and coordinate convention unchanged.
- * flags bit 7 is retained as raw data only. online is frame freshness, not tracking.
- * Single writer: USB task. Watch reads are diagnostic, not atomic snapshots. */
+/* Host yaw/pitch are relative angular errors in radians, preserved here.
+ * Gimbal control runs yaw / negated pitch errors through vision PIDs, then
+ * adds their corrections to current absolute angles.
+ * flags bit 7 is retained as raw data only; tracking is bit 0.
+ * Single writer: USB task, which clears online before publishing and sets it
+ * last. The higher-priority gimbal task reads only online, fresh tracked frames.
+ * Other/lower-priority readers must provide their own snapshot synchronization. */
 typedef struct {
     float yaw;
     float pitch;
     uint32_t last_rx_ms;
+    uint32_t frame_seq; /* Increments on every valid frame, even within one ms. */
     uint8_t flags;
     uint8_t tracking;
     uint8_t id;

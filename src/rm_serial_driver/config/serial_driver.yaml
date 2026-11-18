@@ -1,0 +1,17 @@
+/rm_serial_driver:
+  ros__parameters:
+    device_name: /dev/ttyACM0
+    baud_rate: 115200
+    flow_control: none
+    parity: none
+    stop_bits: "1"
+    fire_control_enable: true
+    fallback_bullet_speed: 25.0    # 未收到下位机弹速时仅用于瞄准
+    predict_extra_time: 0.0
+    fire_near_tolerance_deg: 3.0
+    fire_far_tolerance_deg: 2.0
+    fire_judge_distance: 2.0
+    fire_max_command_jump_deg: 6.0
+    feedback_timeout: 0.15
+    fire_confirm_count: 2
+

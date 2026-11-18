@@ -363,7 +363,12 @@ static void gimbal_behavour_set(gimbal_control_t *gimbal_mode_set)
   {
     gimbal_behaviour = GIMBAL_ZERO_FORCE;
   }
-  // 云台编码值控制
+  // Left switch middle requests absolute auto aim; stop/init/calibration retain priority.
+  else if (switch_is_mid(gimbal_mode_set->gimbal_rc_ctrl->rc.s[GIMBAL_AUTO_AIM_SWITCH_CHANNEL]))
+  {
+    gimbal_behaviour = GIMBAL_ABSOLUTE_ANGLE;
+  }
+  // 云台绝对角控制
   else if (switch_is_mid(gimbal_mode_set->gimbal_rc_ctrl->rc.s[GIMBAL_MODE_CHANNEL]))
   {
     gimbal_behaviour = GIMBAL_ABSOLUTE_ANGLE;
@@ -510,67 +515,14 @@ static void gimbal_cali_control(fp32 *yaw, fp32 *pitch, gimbal_control_t *gimbal
  */
 static void gimbal_absolute_angle_control(fp32 *yaw, fp32 *pitch, gimbal_control_t *gimbal_control_set)
 {
-    if (yaw == NULL || pitch == NULL || gimbal_control_set == NULL)
-    {
-        return;
-    }
-    static int16_t yaw_channel = 0, pitch_channel = 0;
+    int16_t yaw_channel = 0, pitch_channel = 0;
+    if (yaw == NULL || pitch == NULL || gimbal_control_set == NULL) return;
 
-    // 处理遥控器死区
+    // Manual search/fallback. Jetson absolute targets are applied in gimbal_set_control.
     rc_deadband_limit(gimbal_control_set->gimbal_rc_ctrl->rc.ch[YAW_CHANNEL], yaw_channel, RC_DEADBAND);
     rc_deadband_limit(gimbal_control_set->gimbal_rc_ctrl->rc.ch[PITCH_CHANNEL], pitch_channel, RC_DEADBAND);
-
-    // ============================================================
-    // 情况 A：自瞄模式开启 且 识别到有效目标 -> 【强力抗拖拽自瞄】
-    // ============================================================
-    if(key_content.aiming_mode == 1 && USB_RxDataNode.tracking == 1)
-    {
-        // 【核心逻辑 1】：判断是否接收到了"新"的视觉数据帧
-        if (fabs(USB_RxDataNode.yaw_radion) > 0.00001f || fabs(USB_RxDataNode.pitch_radion) > 0.00001f)
-        {
-            // 完美复刻相对模式的“比例目标”算法：爆发强劲的跟随电流，硬抗小陀螺拖拽！
-            fp32 target_yaw_abs   = gimbal_control_set->gimbal_yaw_motor.absolute_angle + (USB_RxDataNode.yaw_radion * AUTO_AIM_YAW_GAIN);
-            fp32 target_pitch_abs = gimbal_control_set->gimbal_pitch_motor.absolute_angle - (USB_RxDataNode.pitch_radion * AUTO_AIM_PITCH_GAIN);
-
-            *yaw   = target_yaw_abs - gimbal_control_set->gimbal_yaw_motor.absolute_angle_set;
-            *pitch = target_pitch_abs - gimbal_control_set->gimbal_pitch_motor.absolute_angle_set;
-
-            // 获取完目标后立刻清零标志，防止下一毫秒重复计算
-            USB_RxDataNode.yaw_radion = 0;
-            USB_RxDataNode.pitch_radion = 0;
-        }
-        else
-        {
-            // 【核心逻辑 2】：视觉数据的 9ms 空窗期处理（消除发抖的关键）
-            // 当数据为0时，直接传出 0！这意味着底层计算的 add 为 0。
-            // 设定值 (absolute_angle_set) 保持上一次的 Target 不变！
-            // 云台会平滑且坚定地向目标点追击，绝不回头踩刹车！
-            *yaw = 0.0f;
-            *pitch = 0.0f;
-        }
-    }
-    // ============================================================
-    // 情况 B：无视觉目标，或者手动操作 (掉帧保护)
-    // ============================================================
-    else
-    {
-        uint8_t has_manual_input = (abs(yaw_channel) > 0) || 
-                                   (abs(pitch_channel) > 0) ||
-                                   (abs(gimbal_control_set->gimbal_rc_ctrl->mouse.x) > 0) ||
-                                   (abs(gimbal_control_set->gimbal_rc_ctrl->mouse.y) > 0);
-
-        if (has_manual_input)
-        {
-            *yaw = yaw_channel * YAW_RC_SEN - gimbal_control_set->gimbal_rc_ctrl->mouse.x * YAW_MOUSE_SEN;
-            *pitch = pitch_channel * PITCH_RC_SEN - gimbal_control_set->gimbal_rc_ctrl->mouse.y * PITCH_MOUSE_SEN;
-        }
-        else
-        {
-            // 小陀螺丢视野瞬间，设定值保持不变，云台稳锁陀螺仪绝对坐标系
-            *yaw = 0.0f;
-            *pitch = 0.0f;
-        }
-    }
+    *yaw = yaw_channel * YAW_RC_SEN - gimbal_control_set->gimbal_rc_ctrl->mouse.x * YAW_MOUSE_SEN;
+    *pitch = pitch_channel * PITCH_RC_SEN - gimbal_control_set->gimbal_rc_ctrl->mouse.y * PITCH_MOUSE_SEN;
 }
 /**
  * @brief          云台编码值控制，电机是相对角度控制，
@@ -581,77 +533,8 @@ static void gimbal_absolute_angle_control(fp32 *yaw, fp32 *pitch, gimbal_control
  */
 static void gimbal_relative_angle_control(fp32 *yaw, fp32 *pitch, gimbal_control_t *gimbal_control_set)
 {
-    if (yaw == NULL || pitch == NULL || gimbal_control_set == NULL)
-    {
-        return;
-    }
-    static int16_t yaw_channel = 0, pitch_channel = 0;
-
-    // 1. 处理遥控器死区
-    rc_deadband_limit(gimbal_control_set->gimbal_rc_ctrl->rc.ch[YAW_CHANNEL], yaw_channel, RC_DEADBAND);
-    rc_deadband_limit(gimbal_control_set->gimbal_rc_ctrl->rc.ch[PITCH_CHANNEL], pitch_channel, RC_DEADBAND);
-
-    // ============================================================
-    // 情况 A：自瞄模式开启 且 识别到有效目标 -> 【绝对锁定】
-    // ============================================================
-    if(key_content.aiming_mode == 1 && USB_RxDataNode.tracking == 1)
-    {
-        if (fabs(USB_RxDataNode.yaw_radion) > 0.00001f || fabs(USB_RxDataNode.pitch_radion) > 0.00001f)
-        {
-            // 计算绝对目标位置 (Target = Current + Error * Gain)
-            fp32 target_yaw_abs   = gimbal_control_set->gimbal_yaw_motor.relative_angle + (USB_RxDataNode.yaw_radion * AUTO_AIM_YAW_GAIN);
-            fp32 target_pitch_abs = gimbal_control_set->gimbal_pitch_motor.relative_angle - (USB_RxDataNode.pitch_radion * AUTO_AIM_PITCH_GAIN);
-
-            // 强行拉动设定值
-            *yaw   = target_yaw_abs - gimbal_control_set->gimbal_yaw_motor.relative_angle_set;
-            *pitch = target_pitch_abs - gimbal_control_set->gimbal_pitch_motor.relative_angle_set;
-
-            // 清除数据
-            USB_RxDataNode.yaw_radion = 0;
-            USB_RxDataNode.pitch_radion = 0;
-        }
-        else
-        {
-            // 数据空窗期锁住
-            *yaw = 0.0f;
-            *pitch = 0.0f;
-        }
-    }
-    // ============================================================
-    // 情况 B：没识别到目标 (需要判断是 手动搜索 还是 自动回中)
-    // ============================================================
-    else
-    {
-        // 1. 检测是否有手动输入 (摇杆 或 鼠标)
-        // 注意：yaw_channel 已经在上面经过死区处理了，非0即代表有输入
-        uint8_t has_manual_input = (abs(yaw_channel) > 0) || 
-                                   (abs(pitch_channel) > 0) ||
-                                   (abs(gimbal_control_set->gimbal_rc_ctrl->mouse.x) > 0) ||
-                                   (abs(gimbal_control_set->gimbal_rc_ctrl->mouse.y) > 0);
-
-        if (has_manual_input)
-        {
-            // === B1. 有手动输入 -> 执行手动控制 (方便你去寻找目标) ===
-            *yaw = yaw_channel * YAW_RC_SEN - gimbal_control_set->gimbal_rc_ctrl->mouse.x * YAW_MOUSE_SEN;
-            *pitch = pitch_channel * PITCH_RC_SEN - gimbal_control_set->gimbal_rc_ctrl->mouse.y * PITCH_MOUSE_SEN;
-        }
-        else
-        {
-            // === B2. 无手动输入 (手松开) -> 执行自动回中 ===
-            // 只有当 Aiming Mode 开启时才回中，普通模式下应该保持姿态
-            if(key_content.aiming_mode == 1) 
-            {
-//                 *yaw   = (0.0f - gimbal_control_set->gimbal_yaw_motor.relative_angle_set) * RETURN_SPEED_FACTOR;
-//                 *pitch = (0.0f - gimbal_control_set->gimbal_pitch_motor.relative_angle_set) * RETURN_SPEED_FACTOR;
-            }
-            else
-            {
-                // 普通模式手松开：不动
-                *yaw = 0.0f;
-                *pitch = 0.0f;
-            }
-        }
-    }
+    // Encoder mode is manual only; auto aim always selects the gyro mode.
+    gimbal_absolute_angle_control(yaw, pitch, gimbal_control_set);
 }							
 /**
  * @brief          云台进入遥控器无输入控制，电机是相对角度控制，
