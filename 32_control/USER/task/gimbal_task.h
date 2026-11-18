@@ -125,7 +125,7 @@
 // Yaw absolute-angle controller selection. PID is the safe default.
 #define GIMBAL_YAW_CONTROL_PID 0U
 #define GIMBAL_YAW_CONTROL_SMC 1U
-#define GIMBAL_YAW_CONTROL_ALGORITHM GIMBAL_YAW_CONTROL_PID
+#define GIMBAL_YAW_CONTROL_ALGORITHM GIMBAL_YAW_CONTROL_SMC
 
 // Vision error PID: one update per received frame; output is angle correction (rad).
 // Ki/Kd use per-frame sums/differences in PID_calc, not time-normalized units.
@@ -180,12 +180,11 @@
 #define GIMBAL_YAW_TELEMETRY_ENABLE 1
 #define GIMBAL_YAW_TELEMETRY_PERIOD_MS 20
 
-// Legacy yaw sine-follow test disabled; its control-loop entry has been removed.
-// 幅度为峰值（±20°，峰峰值40°）；正弦目标仍经过角度斜率限制。
-#define GIMBAL_YAW_SINE_TEST_ENABLE 0
-#define GIMBAL_YAW_SINE_TEST_SWITCH_CHANNEL 1
-#define GIMBAL_YAW_SINE_TEST_FREQUENCY_HZ 3.0f
-#define GIMBAL_YAW_SINE_TEST_AMPLITUDE_DEG 20.0f
+// SMC 跟随测试：左拨杆中档开启，目标为 3 Hz、±20° 正弦波。
+// 目标仍经过 GIMBAL_YAW_ANGLE_RATE_RAD_S 斜率限制。
+#define GIMBAL_YAW_SMC_FOLLOW_SWITCH_CHANNEL GIMBAL_AUTO_AIM_SWITCH_CHANNEL
+#define GIMBAL_YAW_SMC_FOLLOW_FREQUENCY_HZ 3.0f
+#define GIMBAL_YAW_SMC_FOLLOW_AMPLITUDE_DEG 20.0f
 
 // 目标角度斜率：rad/s。每周期最多接受 rate * 实测周期的角度增量。
 // RAW/校准不经过角度限制；PID 电流/力矩只保留幅值保护，不再做输出斜率限制。

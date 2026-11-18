@@ -38,6 +38,7 @@
 "u_rm_cm\user_draw.o"
 "u_rm_cm\usb_jetson.o"
 "u_rm_cm\smc_controller.o"
+"u_rm_cm\yaw_smc_follow.o"
 "u_rm_cm\usb_task.o"
 "u_rm_cm\detect_task.o"
 "u_rm_cm\power_task.o"

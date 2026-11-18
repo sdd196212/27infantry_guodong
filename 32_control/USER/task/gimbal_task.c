@@ -19,6 +19,7 @@
 #include "gimbal_yaw_debug.h"
 #include "usb_jetson.h"
 #include "smc_controller.h"
+#include "yaw_smc_follow.h"
 
 extern TIM_HandleTypeDef htim8;
 
@@ -84,6 +85,7 @@ static fp32 motor_ecd_to_angle_change(uint16_t ecd, uint16_t offset_ecd);
  * @brief          设置云台控制设定值，控制值是通过gimbal_behaviour_control_set函数设置的
  */
 static void gimbal_set_control(gimbal_control_t *set_control);
+static bool_t gimbal_yaw_smc_follow_control(gimbal_control_t *control);
 static bool_t gimbal_jetson_control(gimbal_control_t *control);
 #if GIMBAL_YAW_CONTROL_ALGORITHM == GIMBAL_YAW_CONTROL_SMC
 static void gimbal_yaw_smc_angle_control(gimbal_motor_t *gimbal_motor);
@@ -153,6 +155,7 @@ gimbal_control_t gimbal_control;
 #if GIMBAL_YAW_CONTROL_ALGORITHM == GIMBAL_YAW_CONTROL_SMC
 static smc_controller_t yaw_smc_controller;
 #endif
+static yaw_smc_follow_t yaw_smc_follow;
 
 //键位对应的内容
 gimbal_Aiming_Mode key_content;
@@ -622,6 +625,9 @@ static void gimbal_init(gimbal_control_t *init)
 #if GIMBAL_YAW_CONTROL_ALGORITHM == GIMBAL_YAW_CONTROL_SMC
   smc_controller_init(&yaw_smc_controller);
 #endif
+  yaw_smc_follow_init(&yaw_smc_follow,
+                      GIMBAL_YAW_SMC_FOLLOW_FREQUENCY_HZ,
+                      GIMBAL_YAW_SMC_FOLLOW_AMPLITUDE_DEG * PI / 180.0f);
 
 }
 
@@ -806,6 +812,7 @@ static void gimbal_set_control(gimbal_control_t *set_control)
   fp32 add_yaw_angle = 0.0f;
   fp32 add_pitch_angle = 0.0f;
 
+  if (gimbal_yaw_smc_follow_control(set_control)) return;
   if (gimbal_jetson_control(set_control)) return;
 
   gimbal_behaviour_control_set(&add_yaw_angle, &add_pitch_angle, set_control);
@@ -928,6 +935,52 @@ static void gimbal_absolute_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, 
  * @param[out]     gimbal_motor:yaw电机或者pitch电机
  * @retval         none
  */
+
+static bool_t gimbal_yaw_smc_follow_control(gimbal_control_t *control)
+{
+  gimbal_motor_t *yaw;
+  bool_t enabled;
+  bool_t was_active;
+  bool_t running;
+  fp32 target;
+
+  if (control == NULL || control->gimbal_rc_ctrl == NULL)
+  {
+    return 0U;
+  }
+
+  yaw = &control->gimbal_yaw_motor;
+  was_active = yaw_smc_follow.active;
+  enabled = switch_is_mid(control->gimbal_rc_ctrl->rc.s[GIMBAL_YAW_SMC_FOLLOW_SWITCH_CHANNEL]) &&
+            !toe_is_error(DBUS_TOE) &&
+            yaw->gimbal_motor_mode == GIMBAL_MOTOR_GYRO;
+  running = yaw_smc_follow_update(&yaw_smc_follow, enabled, HAL_GetTick(),
+                                  yaw->absolute_angle, &target);
+
+  if (running)
+  {
+    gimbal_absolute_angle_limit(yaw,
+                                rad_format(target - yaw->absolute_angle_set),
+                                User_yaw);
+    gimbal_yaw_debug.test_target = target;
+    gimbal_yaw_debug.test_active = 1U;
+    return 1U;
+  }
+
+  gimbal_yaw_debug.test_active = 0U;
+  gimbal_yaw_debug.test_target = yaw->absolute_angle;
+  if (was_active)
+  {
+    yaw->absolute_angle_set = yaw->absolute_angle;
+    gimbal_PID_clear(&yaw->gimbal_motor_absolute_angle_pid);
+    PID_clear(&yaw->gimbal_motor_gyro_pid);
+#if GIMBAL_YAW_CONTROL_ALGORITHM == GIMBAL_YAW_CONTROL_SMC
+    smc_controller_reset(&yaw_smc_controller);
+#endif
+    return 1U;
+  }
+  return 0U;
+}
 
 static bool_t gimbal_jetson_control(gimbal_control_t *control)
 {

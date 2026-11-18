@@ -25,7 +25,7 @@ try {
         $definitions+="`n"+$matches[0].Value
     }
     [IO.File]::WriteAllText((Join-Path $testDir 'yaw_angle_under_test.h'),$definitions,[Text.UTF8Encoding]::new($false))
-    & 'D:/clion/CLion 2025.2.4/bin/mingw/bin/gcc.exe' -std=c99 -Wall -Wextra -Werror -D__packed= -I $testDir -I tests/shoot/stubs -I 32_control/USER/task -I 32_control/USER/algorithm -I 32_control/USER tests/gimbal_yaw/test_yaw_angle.c -lm -o $exe
+    & 'D:/clion/CLion 2025.2.4/bin/mingw/bin/gcc.exe' -std=c99 -Wall -Wextra -Werror -D__packed= -I $testDir -I tests/shoot/stubs -I 32_control/USER/task -I 32_control/USER/algorithm -I 32_control/USER tests/gimbal_yaw/test_yaw_angle.c 32_control/USER/task/smc_controller.c -lm -o $exe
     if($LASTEXITCODE -ne 0) { throw 'Yaw angle test compilation failed' }
     & $exe
     if($LASTEXITCODE -ne 0) { throw 'Yaw angle tests failed' }

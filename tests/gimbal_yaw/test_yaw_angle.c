@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "gimbal_task.h"
 #include "user_lib.h"
+#include "smc_controller.h"
 
 #define PI 3.14159265358979323846f
 #define User_yaw 1
@@ -9,6 +10,7 @@
 #define PITCH_LIMIT_DEADZONE 0.05f
 /* Inject the measured control period used by the production angle functions. */
 static fp32 gimbal_control_dt_s = 0.001f;
+static smc_controller_t yaw_smc_controller;
 #include "yaw_angle_under_test.h"
 
 static unsigned failures;
