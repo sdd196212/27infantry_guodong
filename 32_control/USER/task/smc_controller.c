@@ -21,6 +21,13 @@ static fp32 smc_sat(fp32 value)
   return smc_sign(value);
 }
 
+static fp32 smc_wrap_angle_deg(fp32 angle_deg)
+{
+  while (angle_deg > 180.0f) angle_deg -= 360.0f;
+  while (angle_deg < -180.0f) angle_deg += 360.0f;
+  return angle_deg;
+}
+
 void smc_controller_reset(smc_controller_t *controller)
 {
   if (controller == NULL) return;
@@ -49,6 +56,8 @@ void smc_controller_init(smc_controller_t *controller)
 fp32 smc_controller_tick_deg(smc_controller_t *controller,
                              fp32 angle_deg, fp32 speed_deg_s, fp32 target_deg)
 {
+  fp32 target_delta;
+
   if (controller == NULL || !smc_finite(angle_deg) ||
       !smc_finite(speed_deg_s) || !smc_finite(target_deg))
   {
@@ -65,9 +74,10 @@ fp32 smc_controller_tick_deg(smc_controller_t *controller,
     controller->initialized = 1U;
   }
 
-  controller->error = angle_deg - controller->ref;
-  controller->ddref = (controller->ref - controller->refl) - controller->dref;
-  controller->dref = controller->ref - controller->refl;
+  controller->error = smc_wrap_angle_deg(angle_deg - controller->ref);
+  target_delta = smc_wrap_angle_deg(controller->ref - controller->refl);
+  controller->ddref = target_delta - controller->dref;
+  controller->dref = target_delta;
   controller->s = controller->C * controller->error +
                   (speed_deg_s - controller->dref);
 

@@ -39,7 +39,7 @@ static void test_output_saturation_and_finite_guard(void)
 {
     smc_controller_t smc;
     smc_controller_init(&smc);
-    assert(smc_controller_tick_deg(&smc, -10000.0f, 0.0f, 10000.0f) == SMC_YAW_U_MAX);
+    assert(smc_controller_tick_deg(&smc, 100.0f, 0.0f, -100.0f) == SMC_YAW_U_MAX);
     assert(smc_controller_tick_deg(&smc, NAN, 0.0f, 0.0f) == 0.0f);
     assert(smc_controller_tick_deg(&smc, 0.0f, INFINITY, 0.0f) == 0.0f);
 }
@@ -66,6 +66,25 @@ static void test_radian_adapter(void)
     assert(output > 19000.0f && output < 19300.0f);
 }
 
+static void test_angle_wrap_uses_shortest_yaw_error(void)
+{
+    smc_controller_t smc;
+    float output;
+
+    smc_controller_init(&smc);
+    output = smc_yaw_controller_tick_rad(&smc, -3.13f, 0.0f, 3.13f);
+    assert(fabsf(output) < 5000.0f);
+
+    smc_controller_reset(&smc);
+    output = smc_yaw_controller_tick_rad(&smc, 3.13f, 0.0f, -3.13f);
+    assert(fabsf(output) < 5000.0f);
+
+    smc_controller_reset(&smc);
+    (void)smc_controller_tick_deg(&smc, 0.0f, 0.0f, 179.0f);
+    (void)smc_controller_tick_deg(&smc, 0.0f, 0.0f, -179.0f);
+    assert(fabsf(smc.dref) < 5.0f);
+}
+
 int main(void)
 {
     test_zero_error();
@@ -74,6 +93,7 @@ int main(void)
     test_output_saturation_and_finite_guard();
     test_reset_removes_reference_difference_state();
     test_radian_adapter();
+    test_angle_wrap_uses_shortest_yaw_error();
     puts("SMC tests: PASS");
     return 0;
 }
