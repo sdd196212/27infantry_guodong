@@ -97,6 +97,7 @@ u_rm_cm\detect_task.o: ../USER/task/INS_task.h
 u_rm_cm\detect_task.o: ../USER/task/chassis_task.h
 u_rm_cm\detect_task.o: ../USER/task/gimbal_task.h
 u_rm_cm\detect_task.o: ../USER/algorithm/pid.h
+u_rm_cm\detect_task.o: ../USER/task/yaw_smc_follow.h
 u_rm_cm\detect_task.o: ../USER/task/chassis_behaviour.h
 u_rm_cm\detect_task.o: ../USER/task/chassis_power_control.h
 u_rm_cm\detect_task.o: ../USER/task/chassis_power_model.h

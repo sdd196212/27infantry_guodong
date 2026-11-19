@@ -5,6 +5,7 @@ u_rm_cm\shoot.o: ..\USER\task\CAN_receive.h
 u_rm_cm\shoot.o: ..\USER\task\gimbal_task.h
 u_rm_cm\shoot.o: ../USER/algorithm/pid.h
 u_rm_cm\shoot.o: ../USER/remote.h
+u_rm_cm\shoot.o: ..\USER\task\yaw_smc_follow.h
 u_rm_cm\shoot.o: ../USER/algorithm/user_lib.h
 u_rm_cm\shoot.o: ..\USER\task\shoot_heat_control.h
 u_rm_cm\shoot.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h

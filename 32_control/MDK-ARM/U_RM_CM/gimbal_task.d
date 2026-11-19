@@ -4,6 +4,7 @@ u_rm_cm\gimbal_task.o: ..\USER\task\struct_typedef.h
 u_rm_cm\gimbal_task.o: ..\USER\task\CAN_receive.h
 u_rm_cm\gimbal_task.o: ../USER/algorithm/pid.h
 u_rm_cm\gimbal_task.o: ../USER/remote.h
+u_rm_cm\gimbal_task.o: ..\USER\task\yaw_smc_follow.h
 u_rm_cm\gimbal_task.o: ../USER/user_c.h
 u_rm_cm\gimbal_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
 u_rm_cm\gimbal_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdarg.h
@@ -122,4 +123,3 @@ u_rm_cm\gimbal_task.o: ../USER/Mydrivers/dm_gimbal_pitch.h
 u_rm_cm\gimbal_task.o: ../USER/Mydrivers/dm_motor.h
 u_rm_cm\gimbal_task.o: ..\USER\task\gimbal_yaw_debug.h
 u_rm_cm\gimbal_task.o: ..\USER\task\smc_controller.h
-u_rm_cm\gimbal_task.o: ..\USER\task\yaw_smc_follow.h

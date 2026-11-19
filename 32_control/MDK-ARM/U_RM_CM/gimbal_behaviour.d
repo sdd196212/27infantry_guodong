@@ -5,6 +5,7 @@ u_rm_cm\gimbal_behaviour.o: ..\USER\task\gimbal_task.h
 u_rm_cm\gimbal_behaviour.o: ..\USER\task\CAN_receive.h
 u_rm_cm\gimbal_behaviour.o: ../USER/algorithm/pid.h
 u_rm_cm\gimbal_behaviour.o: ../USER/remote.h
+u_rm_cm\gimbal_behaviour.o: ..\USER\task\yaw_smc_follow.h
 u_rm_cm\gimbal_behaviour.o: ..\USER\task\gimbal_cali_gyro.h
 u_rm_cm\gimbal_behaviour.o: D:\keil\ARM\ARMCC\Bin\..\include\math.h
 u_rm_cm\gimbal_behaviour.o: ../USER/user_c.h

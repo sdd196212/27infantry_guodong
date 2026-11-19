@@ -627,7 +627,8 @@ static void gimbal_init(gimbal_control_t *init)
 #endif
   yaw_smc_follow_init(&yaw_smc_follow,
                       GIMBAL_YAW_SMC_FOLLOW_FREQUENCY_HZ,
-                      GIMBAL_YAW_SMC_FOLLOW_AMPLITUDE_DEG * PI / 180.0f);
+                      GIMBAL_YAW_SMC_FOLLOW_AMPLITUDE_DEG * PI / 180.0f,
+                      GIMBAL_YAW_SMC_FOLLOW_WAVEFORM);
 
 }
 
@@ -1133,7 +1134,8 @@ static void gimbal_yaw_smc_angle_control(gimbal_motor_t *gimbal_motor)
   current = smc_yaw_controller_tick_rad(&yaw_smc_controller,
                                          gimbal_motor->absolute_angle,
                                          gimbal_motor->motor_gyro,
-                                         gimbal_motor->absolute_angle_set);
+                                         gimbal_motor->absolute_angle_set,
+                                         gimbal_control_dt_s);
   gimbal_motor->motor_gyro_set = 0.0f;
   gimbal_motor->current_set = current;
   gimbal_motor->given_current = (int16_t)current;

@@ -97,6 +97,7 @@ u_rm_cm\freertos.o: ../USER/task/INS_task.h
 u_rm_cm\freertos.o: ../USER/task/chassis_task.h
 u_rm_cm\freertos.o: ../USER/task/gimbal_task.h
 u_rm_cm\freertos.o: ../USER/algorithm/pid.h
+u_rm_cm\freertos.o: ../USER/task/yaw_smc_follow.h
 u_rm_cm\freertos.o: ../USER/task/chassis_behaviour.h
 u_rm_cm\freertos.o: ../USER/task/chassis_power_control.h
 u_rm_cm\freertos.o: ../USER/task/chassis_power_model.h

@@ -5,6 +5,7 @@ u_rm_cm\chassis_task.o: ..\USER\task\CAN_receive.h
 u_rm_cm\chassis_task.o: ..\USER\task\gimbal_task.h
 u_rm_cm\chassis_task.o: ../USER/algorithm/pid.h
 u_rm_cm\chassis_task.o: ../USER/remote.h
+u_rm_cm\chassis_task.o: ..\USER\task\yaw_smc_follow.h
 u_rm_cm\chassis_task.o: ../USER/algorithm/user_lib.h
 u_rm_cm\chassis_task.o: ../USER/user_c.h
 u_rm_cm\chassis_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h

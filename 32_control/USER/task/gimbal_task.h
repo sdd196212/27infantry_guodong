@@ -15,6 +15,7 @@
 #include "CAN_receive.h"
 #include "pid.h"
 #include "remote.h"
+#include "yaw_smc_follow.h"
 
 // pitch 速度环 PID参数以及 PID最大输出，积分输出
 // 注意：pitch 轴已换成达妙 DM-J4340P，速度环输出仍是原 6020 的电流量纲，
@@ -150,7 +151,7 @@
 // 遥控器输入死区，因为遥控器存在差异，摇杆在中间，其值不一定为零
 #define RC_DEADBAND 10
 
-#define YAW_RC_SEN -0.000005f
+#define YAW_RC_SEN -0.00005f
 #define YAW_RC_SEN_AIMING	-0.000001f
 
 // yaw 新增输入允许的目标超前量（rad），必须大于 0 且小于 PI。
@@ -180,11 +181,19 @@
 #define GIMBAL_YAW_TELEMETRY_ENABLE 1
 #define GIMBAL_YAW_TELEMETRY_PERIOD_MS 20
 
-// SMC 跟随测试：左拨杆中档开启，目标为 3 Hz、±20° 正弦波。
+// SMC 跟随测试：左拨杆中档开启，默认 1.5 Hz、±20° 方波。
+// 切换波形：YAW_SMC_FOLLOW_WAVEFORM_SINE 正弦波，YAW_SMC_FOLLOW_WAVEFORM_SQUARE 方波。
 // 目标仍经过 GIMBAL_YAW_ANGLE_RATE_RAD_S 斜率限制。
 #define GIMBAL_YAW_SMC_FOLLOW_SWITCH_CHANNEL GIMBAL_AUTO_AIM_SWITCH_CHANNEL
+#ifndef GIMBAL_YAW_SMC_FOLLOW_WAVEFORM
+#define GIMBAL_YAW_SMC_FOLLOW_WAVEFORM GIMBAL_AUTO_AIM_SWITCH_CHANNEL
+#endif
+#if (GIMBAL_YAW_SMC_FOLLOW_WAVEFORM != YAW_SMC_FOLLOW_WAVEFORM_SINE) && \
+    (GIMBAL_YAW_SMC_FOLLOW_WAVEFORM != YAW_SMC_FOLLOW_WAVEFORM_SQUARE)
+#error "Invalid GIMBAL_YAW_SMC_FOLLOW_WAVEFORM"
+#endif
 #define GIMBAL_YAW_SMC_FOLLOW_FREQUENCY_HZ 1.5f
-#define GIMBAL_YAW_SMC_FOLLOW_AMPLITUDE_DEG 20.0f
+#define GIMBAL_YAW_SMC_FOLLOW_AMPLITUDE_DEG 15.0f
 
 // 目标角度斜率：rad/s。每周期最多接受 rate * 实测周期的角度增量。
 // RAW/校准不经过角度限制；PID 电流/力矩只保留幅值保护，不再做输出斜率限制。

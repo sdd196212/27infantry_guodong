@@ -6,6 +6,7 @@ u_rm_cm\chassis_power_control.o: ..\USER\task\CAN_receive.h
 u_rm_cm\chassis_power_control.o: ..\USER\task\gimbal_task.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/pid.h
 u_rm_cm\chassis_power_control.o: ../USER/remote.h
+u_rm_cm\chassis_power_control.o: ..\USER\task\yaw_smc_follow.h
 u_rm_cm\chassis_power_control.o: ../USER/algorithm/user_lib.h
 u_rm_cm\chassis_power_control.o: ..\USER\task\chassis_power_model.h
 u_rm_cm\chassis_power_control.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h

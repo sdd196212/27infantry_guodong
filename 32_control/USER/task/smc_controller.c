@@ -54,12 +54,14 @@ void smc_controller_init(smc_controller_t *controller)
 }
 
 fp32 smc_controller_tick_deg(smc_controller_t *controller,
-                             fp32 angle_deg, fp32 speed_deg_s, fp32 target_deg)
+                             fp32 angle_deg, fp32 speed_deg_s, fp32 target_deg, fp32 dt_s)
 {
   fp32 target_delta;
+  fp32 target_speed;
 
   if (controller == NULL || !smc_finite(angle_deg) ||
-      !smc_finite(speed_deg_s) || !smc_finite(target_deg))
+      !smc_finite(speed_deg_s) || !smc_finite(target_deg) ||
+      !smc_finite(dt_s) || dt_s <= 0.0f)
   {
     if (controller != NULL) smc_controller_reset(controller);
     return 0.0f;
@@ -76,8 +78,9 @@ fp32 smc_controller_tick_deg(smc_controller_t *controller,
 
   controller->error = smc_wrap_angle_deg(angle_deg - controller->ref);
   target_delta = smc_wrap_angle_deg(controller->ref - controller->refl);
-  controller->ddref = target_delta - controller->dref;
-  controller->dref = target_delta;
+  target_speed = target_delta / dt_s;
+  controller->ddref = (target_speed - controller->dref) / dt_s;
+  controller->dref = target_speed;
   controller->s = controller->C * controller->error +
                   (speed_deg_s - controller->dref);
 
@@ -85,8 +88,7 @@ fp32 smc_controller_tick_deg(smc_controller_t *controller,
   {
     controller->u = 0.0f;
     controller->refl = controller->ref;
-    controller->dref = 0.0f;
-    controller->ddref = 0.0f;
+    /* Keep target derivative history even while the output is in deadband. */
     return controller->u;
   }
 
@@ -102,7 +104,7 @@ fp32 smc_controller_tick_deg(smc_controller_t *controller,
 }
 
 fp32 smc_yaw_controller_tick_rad(smc_controller_t *controller,
-                                  fp32 angle_rad, fp32 speed_rad_s, fp32 target_rad)
+                                  fp32 angle_rad, fp32 speed_rad_s, fp32 target_rad, fp32 dt_s)
 {
   if (!smc_finite(angle_rad) || !smc_finite(speed_rad_s) || !smc_finite(target_rad))
   {
@@ -112,5 +114,5 @@ fp32 smc_yaw_controller_tick_rad(smc_controller_t *controller,
   return smc_controller_tick_deg(controller,
                                  angle_rad * SMC_YAW_RAD_TO_DEG,
                                  speed_rad_s * SMC_YAW_RAD_TO_DEG,
-                                 target_rad * SMC_YAW_RAD_TO_DEG);
+                                 target_rad * SMC_YAW_RAD_TO_DEG, dt_s);
 }
