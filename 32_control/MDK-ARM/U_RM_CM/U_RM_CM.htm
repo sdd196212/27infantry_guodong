@@ -3,7 +3,7 @@
 <title>Static Call Graph - [U_RM_CM\U_RM_CM.axf]</title></head>
 <body><HR>
 <H1>Static Call Graph for image U_RM_CM\U_RM_CM.axf</H1><HR>
-<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060960: Last Updated: Thu Nov 19 16:58:22 2026
+<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060960: Last Updated: Thu Nov 26 15:46:27 2026
 <BR><P>
 <H3>Maximum Stack Usage =        544 bytes + Unknown(Cycles, Untraceable Function Pointers)</H3><H3>
 Call chain for Maximum Stack Depth:</H3>
@@ -3672,7 +3672,7 @@ Global Symbols
 <BR>[Called By]<UL><LI><a href="#[dd]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;B_Chassis_Set_Contorl
 </UL>
 
-<P><STRONG><a name="[e1]"></a>chassis_behaviour_mode_set</STRONG> (Thumb, 172 bytes, Stack size 8 bytes, chassis_behaviour.o(i.chassis_behaviour_mode_set))
+<P><STRONG><a name="[e1]"></a>chassis_behaviour_mode_set</STRONG> (Thumb, 174 bytes, Stack size 8 bytes, chassis_behaviour.o(i.chassis_behaviour_mode_set))
 <BR><BR>[Stack]<UL><LI>Max Depth = 8<LI>Call Chain = chassis_behaviour_mode_set
 </UL>
 <BR>[Calls]<UL><LI><a href="#[266]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;gimbal_cmd_to_chassis_stop
@@ -4616,7 +4616,6 @@ Global Symbols
 <LI><a href="#[82]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;draw_UI_task
 <LI><a href="#[85]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;chassis_task
 <LI><a href="#[30f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;shoot_command_update
-<LI><a href="#[2bb]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;gimbal_yaw_smc_follow_control
 <LI><a href="#[2a8]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;gimbal_yaw_smc_angle_control
 <LI><a href="#[2b4]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;gimbal_jetson_control
 <LI><a href="#[1c1]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Key_Bit_Content
@@ -5722,7 +5721,7 @@ Local Symbols
 <LI><a href="#[2a0]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;gimbal_relative_angle_control
 </UL>
 
-<P><STRONG><a name="[2a3]"></a>gimbal_behavour_set</STRONG> (Thumb, 414 bytes, Stack size 24 bytes, gimbal_behaviour.o(i.gimbal_behavour_set))
+<P><STRONG><a name="[2a3]"></a>gimbal_behavour_set</STRONG> (Thumb, 386 bytes, Stack size 24 bytes, gimbal_behaviour.o(i.gimbal_behavour_set))
 <BR><BR>[Stack]<UL><LI>Max Depth = 32<LI>Call Chain = gimbal_behavour_set &rArr; __hardfp_fabs
 </UL>
 <BR>[Calls]<UL><LI><a href="#[1c2]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;toe_is_error
@@ -5957,12 +5956,11 @@ Local Symbols
 <BR>[Called By]<UL><LI><a href="#[2a6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;gimbal_control_loop
 </UL>
 
-<P><STRONG><a name="[2bb]"></a>gimbal_yaw_smc_follow_control</STRONG> (Thumb, 210 bytes, Stack size 40 bytes, gimbal_task.o(i.gimbal_yaw_smc_follow_control))
+<P><STRONG><a name="[2bb]"></a>gimbal_yaw_smc_follow_control</STRONG> (Thumb, 184 bytes, Stack size 40 bytes, gimbal_task.o(i.gimbal_yaw_smc_follow_control))
 <BR><BR>[Stack]<UL><LI>Max Depth = 116<LI>Call Chain = gimbal_yaw_smc_follow_control &rArr; yaw_smc_follow_update &rArr; __hardfp_sinf &rArr; __mathlib_rredf2
 </UL>
 <BR>[Calls]<UL><LI><a href="#[2c1]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;yaw_smc_follow_update
 <LI><a href="#[2b6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;smc_controller_reset
-<LI><a href="#[1c2]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;toe_is_error
 <LI><a href="#[e8]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GetTick
 <LI><a href="#[fd]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;PID_clear
 <LI><a href="#[298]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;gimbal_absolute_angle_limit

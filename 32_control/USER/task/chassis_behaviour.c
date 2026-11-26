@@ -131,11 +131,11 @@ void chassis_behaviour_mode_set(chassis_move_t *chassis_move_mode)
   }
 
   /* 右侧拨杆 s[0] 直接决定底盘模式，不让历史 spin_flag 或键盘覆盖档位。
-   * 上档右旋；中档关闭小陀螺并跟随云台；下档/无效档停止。 */
+   * 上档自瞄且底盘不跟随云台；中档跟随云台；下档/无效档停止。 */
   if (switch_is_up(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]))
   {
-    spin_flag = 1; /* CHASSIS_WZ_SET_SCALE_R：负角速度，右旋。 */
-    chassis_behaviour_mode = CHASSIS_SPIN;
+    spin_flag = 0;
+    chassis_behaviour_mode = CHASSIS_NO_FOLLOW_YAW;
   }
   else if (switch_is_mid(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]))
   {

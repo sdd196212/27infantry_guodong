@@ -952,7 +952,8 @@ static bool_t gimbal_yaw_smc_follow_control(gimbal_control_t *control)
 
   yaw = &control->gimbal_yaw_motor;
   was_active = yaw_smc_follow.active;
-  enabled = switch_is_mid(control->gimbal_rc_ctrl->rc.s[GIMBAL_YAW_SMC_FOLLOW_SWITCH_CHANNEL]) &&
+  enabled = GIMBAL_YAW_SMC_FOLLOW_ENABLE &&
+            switch_is_mid(control->gimbal_rc_ctrl->rc.s[GIMBAL_YAW_SMC_FOLLOW_SWITCH_CHANNEL]) &&
             !toe_is_error(DBUS_TOE) &&
             yaw->gimbal_motor_mode == GIMBAL_MOTOR_GYRO;
   running = yaw_smc_follow_update(&yaw_smc_follow, enabled, HAL_GetTick(),
@@ -994,7 +995,7 @@ static bool_t gimbal_jetson_control(gimbal_control_t *control)
     uint32_t frame_seq;
 
     if (control == NULL || control->gimbal_rc_ctrl == NULL ||
-        !switch_is_mid(control->gimbal_rc_ctrl->rc.s[GIMBAL_AUTO_AIM_SWITCH_CHANNEL]) ||
+        !switch_is_up(control->gimbal_rc_ctrl->rc.s[GIMBAL_AUTO_AIM_SWITCH_CHANNEL]) ||
         switch_is_down(control->gimbal_rc_ctrl->rc.s[GIMBAL_MODE_CHANNEL]) ||
         toe_is_error(DBUS_TOE) ||
         control->gimbal_yaw_motor.gimbal_motor_mode != GIMBAL_MOTOR_GYRO ||
@@ -1342,9 +1343,9 @@ void Key_Bit_Content_Init(void)
  */
 static void Key_Bit_Content(void)
 {
-    // Keep the UI enable flag aligned with the physical left switch.
+    // Keep the UI enable flag aligned with the physical right switch upper position.
     key_content.aiming_mode =
-        switch_is_mid(gimbal_control.gimbal_rc_ctrl->rc.s[GIMBAL_AUTO_AIM_SWITCH_CHANNEL]) &&
+        switch_is_up(gimbal_control.gimbal_rc_ctrl->rc.s[GIMBAL_AUTO_AIM_SWITCH_CHANNEL]) &&
         !switch_is_down(gimbal_control.gimbal_rc_ctrl->rc.s[GIMBAL_MODE_CHANNEL]) &&
         !toe_is_error(DBUS_TOE);
 

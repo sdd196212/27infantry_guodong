@@ -363,8 +363,8 @@ static void gimbal_behavour_set(gimbal_control_t *gimbal_mode_set)
   {
     gimbal_behaviour = GIMBAL_ZERO_FORCE;
   }
-  // Left switch middle requests absolute auto aim; stop/init/calibration retain priority.
-  else if (switch_is_mid(gimbal_mode_set->gimbal_rc_ctrl->rc.s[GIMBAL_AUTO_AIM_SWITCH_CHANNEL]))
+  // Right switch up requests absolute auto aim; stop/init/calibration retain priority.
+  else if (switch_is_up(gimbal_mode_set->gimbal_rc_ctrl->rc.s[GIMBAL_AUTO_AIM_SWITCH_CHANNEL]))
   {
     gimbal_behaviour = GIMBAL_ABSOLUTE_ANGLE;
   }
@@ -372,16 +372,6 @@ static void gimbal_behavour_set(gimbal_control_t *gimbal_mode_set)
   else if (switch_is_mid(gimbal_mode_set->gimbal_rc_ctrl->rc.s[GIMBAL_MODE_CHANNEL]))
   {
     gimbal_behaviour = GIMBAL_ABSOLUTE_ANGLE;
-  }
-  // 云台陀螺仪控制
-  else if (switch_is_up(gimbal_mode_set->gimbal_rc_ctrl->rc.s[GIMBAL_MODE_CHANNEL]))
-  {
-	  // 如果小陀螺开启，强制云台进入绝对角度(陀螺仪)模式，不跟随底盘
-        if(spin_flag != 0) {
-            gimbal_behaviour = GIMBAL_ABSOLUTE_ANGLE; 
-        } else {
-            gimbal_behaviour = GIMBAL_RELATIVE_ANGLE; // 否则保持你想要的编码器跟随模式
-        }
   }
 
   // 如果有设备错误 ,云台电机关闭

@@ -28,7 +28,7 @@ int main(void)
     smc_controller_init(&yaw_smc_controller);
     yaw_smc_follow_init(&yaw_smc_follow,
                         GIMBAL_YAW_SMC_FOLLOW_FREQUENCY_HZ,
-                        GIMBAL_YAW_SMC_FOLLOW_AMPLITUDE_DEG * PI / 180.0f,
+                        20.0f * PI / 180.0f, /* Fixed amplitude fixture, independent of bench tuning. */
                         GIMBAL_YAW_SMC_FOLLOW_WAVEFORM);
     rc.rc.s[GIMBAL_YAW_SMC_FOLLOW_SWITCH_CHANNEL] = RC_SW_UP;
     CHECK(!gimbal_yaw_smc_follow_control(&control), "upper switch does not enable test");
@@ -118,6 +118,9 @@ static smc_controller_t yaw_smc_controller;
         host.preamble + '#include "smc_controller.h"\n#include "yaw_smc_follow.h"\n'
         + host.headers + host.environment + support + functions + integration,
         encoding="utf-8")
-    compile_and_run(source, "square")
+    compile_and_run(source, "square", [
+        "-DGIMBAL_YAW_SMC_FOLLOW_ENABLE=1",
+        "-DGIMBAL_YAW_SMC_FOLLOW_WAVEFORM=YAW_SMC_FOLLOW_WAVEFORM_SQUARE"])
     compile_and_run(source, "sine", [
+        "-DGIMBAL_YAW_SMC_FOLLOW_ENABLE=1",
         "-DGIMBAL_YAW_SMC_FOLLOW_WAVEFORM=YAW_SMC_FOLLOW_WAVEFORM_SINE"])
