@@ -1,9 +1,9 @@
 u_rm_cm\tasks.o: ../Middlewares/Third_Party/FreeRTOS/Source/tasks.c
-u_rm_cm\tasks.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
-u_rm_cm\tasks.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
+u_rm_cm\tasks.o: D:\keil\ARM\k5.06\Bin\..\include\stdlib.h
+u_rm_cm\tasks.o: D:\keil\ARM\k5.06\Bin\..\include\string.h
 u_rm_cm\tasks.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
-u_rm_cm\tasks.o: D:\keil\ARM\ARMCC\Bin\..\include\stddef.h
-u_rm_cm\tasks.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\tasks.o: D:\keil\ARM\k5.06\Bin\..\include\stddef.h
+u_rm_cm\tasks.o: D:\keil\ARM\k5.06\Bin\..\include\stdint.h
 u_rm_cm\tasks.o: ../Inc/FreeRTOSConfig.h
 u_rm_cm\tasks.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
 u_rm_cm\tasks.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h

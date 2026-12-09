@@ -2,9 +2,9 @@ u_rm_cm\usbd_ioreq.o: ../Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_i
 u_rm_cm\usbd_ioreq.o: ../Middlewares/ST/STM32_USB_Device_Library/Core/Inc/usbd_ioreq.h
 u_rm_cm\usbd_ioreq.o: ../Middlewares/ST/STM32_USB_Device_Library/Core/Inc/usbd_def.h
 u_rm_cm\usbd_ioreq.o: ../Inc/usbd_conf.h
-u_rm_cm\usbd_ioreq.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
-u_rm_cm\usbd_ioreq.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
-u_rm_cm\usbd_ioreq.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
+u_rm_cm\usbd_ioreq.o: D:\keil\ARM\k5.06\Bin\..\include\stdio.h
+u_rm_cm\usbd_ioreq.o: D:\keil\ARM\k5.06\Bin\..\include\stdlib.h
+u_rm_cm\usbd_ioreq.o: D:\keil\ARM\k5.06\Bin\..\include\string.h
 u_rm_cm\usbd_ioreq.o: ../Inc/main.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h
 u_rm_cm\usbd_ioreq.o: ../Inc/stm32f4xx_hal_conf.h
@@ -13,7 +13,7 @@ u_rm_cm\usbd_ioreq.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_def.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f4xx.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f407xx.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/CMSIS/Include/core_cm4.h
-u_rm_cm\usbd_ioreq.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\usbd_ioreq.o: D:\keil\ARM\k5.06\Bin\..\include\stdint.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/CMSIS/Include/cmsis_version.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/CMSIS/Include/cmsis_compiler.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/CMSIS/Include/cmsis_armcc.h
@@ -21,7 +21,7 @@ u_rm_cm\usbd_ioreq.o: ../Drivers/CMSIS/Include/mpu_armv7.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/system_stm32f4xx.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy/stm32_hal_legacy.h
-u_rm_cm\usbd_ioreq.o: D:\keil\ARM\ARMCC\Bin\..\include\stddef.h
+u_rm_cm\usbd_ioreq.o: D:\keil\ARM\k5.06\Bin\..\include\stddef.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc_ex.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio.h
 u_rm_cm\usbd_ioreq.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio_ex.h

@@ -29,10 +29,10 @@ extern TIM_HandleTypeDef htim8;
 
 #define User_yaw 1
 #define User_pitch 2
-#define PITCH_LIMIT_DEADZONE 0.05f
+
 #define PITCH_MAX_RELATIVE_ANGLE  0.4f  // 向上仰的最大弧度（示例值）
 #define PITCH_MIN_RELATIVE_ANGLE -0.2f  // 向下俯的最大弧度（示例值）
-#define PITCH_LIMIT_DEADZONE      0.05f // 你代码中已有的死区
+#define PITCH_LIMIT_DEADZONE      0.001f // 你代码中已有的死区
 
 // 电机编码值规整 0—8191
 #define ecd_format(ecd)    \
@@ -110,6 +110,13 @@ static void gimbal_motor_raw_angle_control(gimbal_motor_t *gimbal_motor);
  * @brief          在GIMBAL_MOTOR_GYRO模式，限制角度设定,防止超过最大
  */
 static void gimbal_absolute_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, unsigned char set);
+static fp32 gimbal_auto_aim_target_update(fp32 current_target,
+                                          fp32 desired_target,
+                                          fp32 *target_rate,
+                                          fp32 max_rate,
+                                          fp32 max_accel,
+                                          fp32 dt_s,
+                                          unsigned char axis);
 /**
  * @brief          在GIMBAL_MOTOR_ENCONDE模式，限制角度设定,防止超过最大
  */
@@ -321,8 +328,8 @@ void gimbal_task(void const *pvParameters)
 		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.motor_gyro,gimbal_control.gimbal_pitch_motor.motor_gyro_set);                                                                                                                      
 		//printf("%f,%f\n",gimbal_control.gimbal_pitch_motor.relative_angle,gimbal_control.gimbal_pitch_motor.relative_angle_set);    
 		//printf("%f,%f\n",gimbal_control.gimbal_yaw_motor.relative_angle,gimbal_control.gimbal_yaw_motor.relative_angle_set);    
-		printf("%f,%f,%f,%f\n",gimbal_control.gimbal_yaw_motor.motor_gyro,gimbal_control.gimbal_yaw_motor.motor_gyro_set
-    ,gimbal_control.gimbal_yaw_motor.absolute_angle,gimbal_control.gimbal_yaw_motor.absolute_angle_set);
+		printf("%f,%f,%f,%f\n",gimbal_control.gimbal_pitch_motor.motor_gyro,gimbal_control.gimbal_pitch_motor.motor_gyro_set
+    ,gimbal_control.gimbal_pitch_motor.absolute_angle,gimbal_control.gimbal_pitch_motor.absolute_angle_set);
     }
 
     // 控制任务只保存诊断值，不格式化、不等待串口。
@@ -931,6 +938,43 @@ static void gimbal_absolute_angle_limit(gimbal_motor_t *gimbal_motor, fp32 add, 
     }
 }
 
+static fp32 gimbal_auto_aim_target_update(fp32 current_target,
+                                          fp32 desired_target,
+                                          fp32 *target_rate,
+                                          fp32 max_rate,
+                                          fp32 max_accel,
+                                          fp32 dt_s,
+                                          unsigned char axis)
+{
+  fp32 error;
+  fp32 desired_rate;
+  fp32 rate_delta;
+  fp32 max_rate_delta;
+  fp32 next_target;
+
+  if (target_rate == NULL || !(dt_s > 0.0f) ||
+      !(max_rate > 0.0f) || !(max_accel > 0.0f))
+  {
+    if (target_rate != NULL) *target_rate = 0.0f;
+    return current_target;
+  }
+
+  error = axis == User_yaw ? rad_format(desired_target - current_target)
+                           : desired_target - current_target;
+  desired_rate = error / dt_s;
+  if (desired_rate > max_rate) desired_rate = max_rate;
+  if (desired_rate < -max_rate) desired_rate = -max_rate;
+
+  max_rate_delta = max_accel * dt_s;
+  rate_delta = desired_rate - *target_rate;
+  if (rate_delta > max_rate_delta) rate_delta = max_rate_delta;
+  if (rate_delta < -max_rate_delta) rate_delta = -max_rate_delta;
+  *target_rate += rate_delta;
+
+  next_target = current_target + *target_rate * dt_s;
+  return axis == User_yaw ? rad_format(next_target) : next_target;
+}
+
 /**
  * @brief          云台控制模式:GIMBAL_MOTOR_ENCONDE，使用编码相对角进行控制
  * @param[out]     gimbal_motor:yaw电机或者pitch电机
@@ -988,10 +1032,17 @@ static bool_t gimbal_jetson_control(gimbal_control_t *control)
 {
     static pid_type_def yaw_pid, pitch_pid;
     static bool_t active = 0;
+    static bool_t target_limiter_active = 0;
     static uint32_t last_frame_seq = 0;
+    static fp32 desired_yaw_target = 0.0f;
+    static fp32 desired_pitch_target = 0.0f;
+    static fp32 yaw_target_rate = 0.0f;
+    static fp32 pitch_target_rate = 0.0f;
     const fp32 yaw_gains[3] = {AUTO_AIM_YAW_PID_KP, AUTO_AIM_YAW_PID_KI, AUTO_AIM_YAW_PID_KD};
     const fp32 pitch_gains[3] = {AUTO_AIM_PITCH_PID_KP, AUTO_AIM_PITCH_PID_KI, AUTO_AIM_PITCH_PID_KD};
     fp32 yaw_correction, pitch_correction;
+    fp32 yaw_next_target, pitch_next_target;
+    fp32 dt_s;
     uint32_t frame_seq;
 
     if (control == NULL || control->gimbal_rc_ctrl == NULL ||
@@ -1004,6 +1055,9 @@ static bool_t gimbal_jetson_control(gimbal_control_t *control)
         (uint32_t)(HAL_GetTick() - usb_jetson_rx.last_rx_ms) >= USB_JETSON_RX_TIMEOUT_MS)
     {
         active = 0;
+        target_limiter_active = 0;
+        yaw_target_rate = 0.0f;
+        pitch_target_rate = 0.0f;
         PID_clear(&yaw_pid);
         PID_clear(&pitch_pid);
         return 0;
@@ -1019,21 +1073,56 @@ static bool_t gimbal_jetson_control(gimbal_control_t *control)
         PID_init(&pitch_pid, PID_POSITION, pitch_gains,
                  AUTO_AIM_PITCH_PID_MAX_OUT, AUTO_AIM_PITCH_PID_MAX_IOUT);
     }
+    if (!target_limiter_active)
+    {
+        desired_yaw_target = control->gimbal_yaw_motor.absolute_angle;
+        desired_pitch_target = control->gimbal_pitch_motor.absolute_angle;
+        yaw_target_rate = 0.0f;
+        pitch_target_rate = 0.0f;
+        target_limiter_active = 1U;
+    }
     if (!active || frame_seq != last_frame_seq)
     {
         // PID_calc uses set - feedback as error. Keep yaw sign; invert pitch.
         // Each output is a correction in radians, not an absolute angle.
         yaw_correction = PID_calc(&yaw_pid, 0.0f, -usb_jetson_rx.yaw);
         pitch_correction = PID_calc(&pitch_pid, 0.0f, -usb_jetson_rx.pitch);
-        control->gimbal_yaw_motor.absolute_angle_set = rad_format(
+        desired_yaw_target = rad_format(
             control->gimbal_yaw_motor.absolute_angle + yaw_correction);
-        control->gimbal_pitch_motor.absolute_angle_set =
+        desired_pitch_target =
             control->gimbal_pitch_motor.absolute_angle + pitch_correction;
         last_frame_seq = frame_seq;
         active = 1;
     }
-    // Hold the last target between frames, but reapply the moving pitch limits.
-    gimbal_absolute_angle_limit(&control->gimbal_pitch_motor, 0.0f, User_pitch);
+
+    /* Smooth the target every control cycle, including between vision frames.
+     * This bounds both target speed and target acceleration before SMC sees it. */
+    dt_s = gimbal_control_dt_s;
+    if (dt_s > GIMBAL_ANGLE_RATE_MAX_DT_S) dt_s = GIMBAL_ANGLE_RATE_MAX_DT_S;
+    yaw_next_target = gimbal_auto_aim_target_update(
+        control->gimbal_yaw_motor.absolute_angle_set,
+        desired_yaw_target,
+        &yaw_target_rate,
+        AUTO_AIM_YAW_TARGET_RATE_RAD_S,
+        AUTO_AIM_YAW_TARGET_ACCEL_RAD_S2,
+        dt_s,
+        User_yaw);
+    pitch_next_target = gimbal_auto_aim_target_update(
+        control->gimbal_pitch_motor.absolute_angle_set,
+        desired_pitch_target,
+        &pitch_target_rate,
+        AUTO_AIM_PITCH_TARGET_RATE_RAD_S,
+        AUTO_AIM_PITCH_TARGET_ACCEL_RAD_S2,
+        dt_s,
+        User_pitch);
+    gimbal_absolute_angle_limit(
+        &control->gimbal_yaw_motor,
+        rad_format(yaw_next_target - control->gimbal_yaw_motor.absolute_angle_set),
+        User_yaw);
+    gimbal_absolute_angle_limit(
+        &control->gimbal_pitch_motor,
+        pitch_next_target - control->gimbal_pitch_motor.absolute_angle_set,
+        User_pitch);
     return 1;
 }
 

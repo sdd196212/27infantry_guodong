@@ -4,7 +4,7 @@
 #include "struct_typedef.h"
 
 #define SMC_YAW_C             6.0f
-#define SMC_YAW_K             200.0f
+#define SMC_YAW_K             100.0f
 #define SMC_YAW_ERROR_EPS     0.001f
 #define SMC_YAW_U_MAX         25000.0f
 #define SMC_YAW_J             0.8f

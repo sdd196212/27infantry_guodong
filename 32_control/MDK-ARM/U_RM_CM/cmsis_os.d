@@ -1,9 +1,9 @@
 u_rm_cm\cmsis_os.o: ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS/cmsis_os.c
-u_rm_cm\cmsis_os.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
+u_rm_cm\cmsis_os.o: D:\keil\ARM\k5.06\Bin\..\include\string.h
 u_rm_cm\cmsis_os.o: ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS/cmsis_os.h
 u_rm_cm\cmsis_os.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
-u_rm_cm\cmsis_os.o: D:\keil\ARM\ARMCC\Bin\..\include\stddef.h
-u_rm_cm\cmsis_os.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\cmsis_os.o: D:\keil\ARM\k5.06\Bin\..\include\stddef.h
+u_rm_cm\cmsis_os.o: D:\keil\ARM\k5.06\Bin\..\include\stdint.h
 u_rm_cm\cmsis_os.o: ../Inc/FreeRTOSConfig.h
 u_rm_cm\cmsis_os.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
 u_rm_cm\cmsis_os.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h

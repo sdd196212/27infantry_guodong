@@ -8,7 +8,7 @@ u_rm_cm\referee.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_def.h
 u_rm_cm\referee.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f4xx.h
 u_rm_cm\referee.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f407xx.h
 u_rm_cm\referee.o: ../Drivers/CMSIS/Include/core_cm4.h
-u_rm_cm\referee.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\referee.o: D:\keil\ARM\k5.06\Bin\..\include\stdint.h
 u_rm_cm\referee.o: ../Drivers/CMSIS/Include/cmsis_version.h
 u_rm_cm\referee.o: ../Drivers/CMSIS/Include/cmsis_compiler.h
 u_rm_cm\referee.o: ../Drivers/CMSIS/Include/cmsis_armcc.h
@@ -16,7 +16,7 @@ u_rm_cm\referee.o: ../Drivers/CMSIS/Include/mpu_armv7.h
 u_rm_cm\referee.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/system_stm32f4xx.h
 u_rm_cm\referee.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h
 u_rm_cm\referee.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy/stm32_hal_legacy.h
-u_rm_cm\referee.o: D:\keil\ARM\ARMCC\Bin\..\include\stddef.h
+u_rm_cm\referee.o: D:\keil\ARM\k5.06\Bin\..\include\stddef.h
 u_rm_cm\referee.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc_ex.h
 u_rm_cm\referee.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio.h
 u_rm_cm\referee.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio_ex.h
@@ -48,8 +48,8 @@ u_rm_cm\referee.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_ll_usb.h
 u_rm_cm\referee.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pcd_ex.h
 u_rm_cm\referee.o: ..\USER\task\protocol.h
 u_rm_cm\referee.o: ..\USER\task\struct_typedef.h
-u_rm_cm\referee.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
-u_rm_cm\referee.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
+u_rm_cm\referee.o: D:\keil\ARM\k5.06\Bin\..\include\string.h
+u_rm_cm\referee.o: D:\keil\ARM\k5.06\Bin\..\include\stdio.h
 u_rm_cm\referee.o: ../USER/algorithm/CRC8_CRC16.h
 u_rm_cm\referee.o: ../USER/ui/ui_app.h
 u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
@@ -61,5 +61,5 @@ u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_
 u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/mpu_wrappers.h
 u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/task.h
 u_rm_cm\referee.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/list.h
-u_rm_cm\referee.o: D:\keil\ARM\ARMCC\Bin\..\include\float.h
-u_rm_cm\referee.o: D:\keil\ARM\ARMCC\Bin\..\include\math.h
+u_rm_cm\referee.o: D:\keil\ARM\k5.06\Bin\..\include\float.h
+u_rm_cm\referee.o: D:\keil\ARM\k5.06\Bin\..\include\math.h

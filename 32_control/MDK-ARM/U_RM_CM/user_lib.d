@@ -3,9 +3,9 @@ u_rm_cm\user_lib.o: ..\USER\algorithm\user_lib.h
 u_rm_cm\user_lib.o: ../USER/task/struct_typedef.h
 u_rm_cm\user_lib.o: ..\USER\algorithm\arm_math.h
 u_rm_cm\user_lib.o: ../Drivers/CMSIS/Include/core_cm4.h
-u_rm_cm\user_lib.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\user_lib.o: D:\keil\ARM\k5.06\Bin\..\include\stdint.h
 u_rm_cm\user_lib.o: ../Drivers/CMSIS/Include/cmsis_version.h
 u_rm_cm\user_lib.o: ../Drivers/CMSIS/Include/cmsis_compiler.h
 u_rm_cm\user_lib.o: ../Drivers/CMSIS/Include/cmsis_armcc.h
-u_rm_cm\user_lib.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
-u_rm_cm\user_lib.o: D:\keil\ARM\ARMCC\Bin\..\include\math.h
+u_rm_cm\user_lib.o: D:\keil\ARM\k5.06\Bin\..\include\string.h
+u_rm_cm\user_lib.o: D:\keil\ARM\k5.06\Bin\..\include\math.h

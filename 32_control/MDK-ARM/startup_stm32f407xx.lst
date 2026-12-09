@@ -831,7 +831,7 @@ ARM Macro Assembler    Page 13
               00000000 
 Command Line: --debug --xref --diag_suppress=9931 --cpu=Cortex-M4.fp.sp --apcs=
 interwork --depend=u_rm_cm\startup_stm32f407xx.d -ou_rm_cm\startup_stm32f407xx.
-o -I..\Inc -I../Inc -I.\RTE\_U_RM_CM -ID:\keil\ARM\CMSIS\6.1.0\CMSIS\Core\Inclu
+o -I..\Inc -I../Inc -I.\RTE\_U_RM_CM -ID:\keil\ARM\CMSIS\6.4.0\CMSIS\Core\Inclu
 de --predefine="__MICROLIB SETA 1" --predefine="__UVISION_VERSION SETA 541" --p
 redefine="STM32F407xx SETA 1" --predefine="_RTE_ SETA 1" --list=startup_stm32f4
 07xx.lst startup_stm32f407xx.s

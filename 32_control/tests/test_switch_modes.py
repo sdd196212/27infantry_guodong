@@ -87,9 +87,26 @@ int main(void)
     c->gimbal_pitch_motor.absolute_angle_set = 0.0f;
     frame(0.1f, 0.05f, 1);
     gimbal_set_control(c);
-    CHECK(NEAR(c->gimbal_yaw_motor.absolute_angle_set, -0.1f) &&
-          NEAR(c->gimbal_pitch_motor.absolute_angle_set, -0.05f),
+    CHECK(NEAR(c->gimbal_yaw_motor.absolute_angle_set, -0.00003f) &&
+          NEAR(c->gimbal_pitch_motor.absolute_angle_set, -0.00001f),
           "left middle no longer intercepts right-up vision control");
+
+    /* A large vision correction must be rate and acceleration limited before
+     * reaching the SMC target. The old direct assignment jumps by 0.1 rad. */
+    c->gimbal_yaw_motor.absolute_angle_set = 0.0f;
+    c->gimbal_pitch_motor.absolute_angle_set = 0.0f;
+    rc.rc.s[0] = RC_SW_DOWN;
+    CHECK(!gimbal_jetson_control(c), "leaving auto-aim resets target limiter");
+    rc.rc.s[0] = RC_SW_UP;
+    now += 1U;
+    frame(1.0f, 0.0f, 1);
+    gimbal_set_control(c);
+    CHECK(NEAR(c->gimbal_yaw_motor.absolute_angle_set, -0.00003f),
+          "auto-aim yaw target is acceleration limited on first frame");
+    now += 1U;
+    gimbal_set_control(c);
+    CHECK(NEAR(c->gimbal_yaw_motor.absolute_angle_set, -0.00009f),
+          "auto-aim yaw target accelerates at the configured limit");
     frame(0.1f, 0.05f, 0);
     CHECK(!gimbal_jetson_control(c), "missing target returns manual control");
     frame(0.1f, 0.05f, 1);
@@ -120,7 +137,7 @@ if __name__ == "__main__":
     # The harness provides rad_format using the host C math library.
     extra_headers = re.sub(r'^#define rad_format.*$', '', extra_headers, flags=re.M)
     follow = host.function(host.task, "gimbal_yaw_smc_follow_control")
-    functions = host.functions.replace(host.function(host.task, "gimbal_set_control"),
+    functions = host.function(host.task, "gimbal_auto_aim_target_update") + "\n" + host.functions.replace(host.function(host.task, "gimbal_set_control"),
                                        follow + host.function(host.task, "gimbal_set_control"))
     functions += host.function(host.behaviour, "gimbal_cmd_to_chassis_stop")
     functions += host.function(host.read("USER/task/chassis_behaviour.c"), "chassis_behaviour_mode_set")

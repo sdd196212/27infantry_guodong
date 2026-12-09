@@ -8,7 +8,7 @@ u_rm_cm\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_def.h
 u_rm_cm\usart.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f4xx.h
 u_rm_cm\usart.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f407xx.h
 u_rm_cm\usart.o: ../Drivers/CMSIS/Include/core_cm4.h
-u_rm_cm\usart.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\usart.o: D:\keil\ARM\k5.06\Bin\..\include\stdint.h
 u_rm_cm\usart.o: ../Drivers/CMSIS/Include/cmsis_version.h
 u_rm_cm\usart.o: ../Drivers/CMSIS/Include/cmsis_compiler.h
 u_rm_cm\usart.o: ../Drivers/CMSIS/Include/cmsis_armcc.h
@@ -16,7 +16,7 @@ u_rm_cm\usart.o: ../Drivers/CMSIS/Include/mpu_armv7.h
 u_rm_cm\usart.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/system_stm32f4xx.h
 u_rm_cm\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h
 u_rm_cm\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy/stm32_hal_legacy.h
-u_rm_cm\usart.o: D:\keil\ARM\ARMCC\Bin\..\include\stddef.h
+u_rm_cm\usart.o: D:\keil\ARM\k5.06\Bin\..\include\stddef.h
 u_rm_cm\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc_ex.h
 u_rm_cm\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio.h
 u_rm_cm\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio_ex.h
@@ -46,5 +46,5 @@ u_rm_cm\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h
 u_rm_cm\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pcd.h
 u_rm_cm\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_ll_usb.h
 u_rm_cm\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pcd_ex.h
-u_rm_cm\usart.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
-u_rm_cm\usart.o: D:\keil\ARM\ARMCC\Bin\..\include\stdarg.h
+u_rm_cm\usart.o: D:\keil\ARM\k5.06\Bin\..\include\stdio.h
+u_rm_cm\usart.o: D:\keil\ARM\k5.06\Bin\..\include\stdarg.h

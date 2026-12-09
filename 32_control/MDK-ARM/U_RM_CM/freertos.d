@@ -1,7 +1,7 @@
 u_rm_cm\freertos.o: ../Src/freertos.c
 u_rm_cm\freertos.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
-u_rm_cm\freertos.o: D:\keil\ARM\ARMCC\Bin\..\include\stddef.h
-u_rm_cm\freertos.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\freertos.o: D:\keil\ARM\k5.06\Bin\..\include\stddef.h
+u_rm_cm\freertos.o: D:\keil\ARM\k5.06\Bin\..\include\stdint.h
 u_rm_cm\freertos.o: ../Inc/FreeRTOSConfig.h
 u_rm_cm\freertos.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
 u_rm_cm\freertos.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h
@@ -60,10 +60,10 @@ u_rm_cm\freertos.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/queue.h
 u_rm_cm\freertos.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/semphr.h
 u_rm_cm\freertos.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/event_groups.h
 u_rm_cm\freertos.o: ../USER/user_c.h
-u_rm_cm\freertos.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
-u_rm_cm\freertos.o: D:\keil\ARM\ARMCC\Bin\..\include\stdarg.h
-u_rm_cm\freertos.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
-u_rm_cm\freertos.o: D:\keil\ARM\ARMCC\Bin\..\include\math.h
+u_rm_cm\freertos.o: D:\keil\ARM\k5.06\Bin\..\include\stdio.h
+u_rm_cm\freertos.o: D:\keil\ARM\k5.06\Bin\..\include\stdarg.h
+u_rm_cm\freertos.o: D:\keil\ARM\k5.06\Bin\..\include\string.h
+u_rm_cm\freertos.o: D:\keil\ARM\k5.06\Bin\..\include\math.h
 u_rm_cm\freertos.o: ../USER/algorithm/arm_math.h
 u_rm_cm\freertos.o: ../Drivers/CMSIS/Include/core_cm4.h
 u_rm_cm\freertos.o: ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS/cmsis_os.h
@@ -116,7 +116,7 @@ u_rm_cm\freertos.o: ../USER/APP/ist8310_driver_middleware.h
 u_rm_cm\freertos.o: ../USER/algorithm/AHRS_MiddleWare.h
 u_rm_cm\freertos.o: ../USER/algorithm/crc8_crc16.h
 u_rm_cm\freertos.o: ../USER/algorithm/fifo.h
-u_rm_cm\freertos.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
+u_rm_cm\freertos.o: D:\keil\ARM\k5.06\Bin\..\include\stdlib.h
 u_rm_cm\freertos.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\freertos.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\freertos.o: ../USER/algorithm/AHRS.h

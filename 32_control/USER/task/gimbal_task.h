@@ -23,7 +23,7 @@
 
 #define PITCH_SPEED_PID_KP 7500.0f
 
-#define PITCH_SPEED_PID_KI 15.0f
+#define PITCH_SPEED_PID_KI 5.0f
 
 #define PITCH_SPEED_PID_KD 0.00f
 
@@ -34,7 +34,7 @@
 // pitch 达妙电机力矩上限（Nm），速度环满量程 PITCH_SPEED_PID_MAX_OUT 对应这个力矩。
 // 默认 1.5Nm 与原 6020 满输出接近，先沿用原 PID 参数；想用到达妙更大的力矩，
 // 改大这个值并按比例重调速度环 Kp/KI。校准力矩 GIMBAL_CALI_PITCH_TORQUE 不能超过它。
-#define GIMBAL_PITCH_MAX_TORQUE 1.5f
+#define GIMBAL_PITCH_MAX_TORQUE 4.0f
 #define PITCH_SPEED_OUT_TO_TORQUE (GIMBAL_PITCH_MAX_TORQUE / PITCH_SPEED_PID_MAX_OUT)
 
 
@@ -141,6 +141,12 @@
 #define AUTO_AIM_PITCH_PID_MAX_OUT 0.5f
 #define AUTO_AIM_PITCH_PID_MAX_IOUT 0.1f
 
+// 自瞄目标限制：限制视觉目标的角速度和角加速度，避免 SMC 的 ddref 尖峰。
+#define AUTO_AIM_YAW_TARGET_RATE_RAD_S 3.0f
+#define AUTO_AIM_YAW_TARGET_ACCEL_RAD_S2 30.0f
+#define AUTO_AIM_PITCH_TARGET_RATE_RAD_S 1.0f
+#define AUTO_AIM_PITCH_TARGET_ACCEL_RAD_S2 10.0f
+
 
 // 掉头180 按键
 #define TURN_KEYBOARD KEY_PRESSED_OFFSET_F
@@ -158,7 +164,7 @@
 // 电机跟不上时暂停同方向累加，避免目标套圈后最短路径误差反向。
 #define YAW_MAX_TARGET_LEAD_RAD 2.0f
 
-#define PITCH_RC_SEN 0.000006f // 遥控器 pitch 摇杆方向，正值对应抬头方向输入
+#define PITCH_RC_SEN 0.00006f // 遥控器 pitch 摇杆方向，正值对应抬头方向输入
 
 
 #define YAW_MOUSE_SEN 0.0001f
@@ -201,7 +207,7 @@
 // 目标角度斜率：rad/s。每周期最多接受 rate * 实测周期的角度增量。
 // RAW/校准不经过角度限制；PID 电流/力矩只保留幅值保护，不再做输出斜率限制。
 #define GIMBAL_YAW_ANGLE_RATE_RAD_S 7.0f
-#define GIMBAL_PITCH_ANGLE_RATE_RAD_S 1.0f
+#define GIMBAL_PITCH_ANGLE_RATE_RAD_S 7.0f
 // 调度长时间暂停后不一次性补足角度，最多按 10 ms 接受本次输入。
 #define GIMBAL_ANGLE_RATE_MAX_DT_S 0.010f
 
@@ -221,7 +227,7 @@
 #define GIMBAL_INIT_ANGLE_ERROR 0.1f
 #define GIMBAL_INIT_STOP_TIME 100
 #define GIMBAL_INIT_TIME 6000
-#define GIMBAL_CALI_REDUNDANT_ANGLE 0.1f
+#define GIMBAL_CALI_REDUNDANT_ANGLE 0.001f
 
 // 云台初始化回中值的速度以及控制到的角度
 #define GIMBAL_INIT_PITCH_SPEED 0.004f

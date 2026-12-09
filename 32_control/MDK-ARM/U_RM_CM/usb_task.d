@@ -1,12 +1,12 @@
 u_rm_cm\usb_task.o: ..\USER\task\usb_task.c
 u_rm_cm\usb_task.o: ..\USER\task\usb_task.h
 u_rm_cm\usb_task.o: ..\USER\task\usb_jetson.h
-u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdint.h
+u_rm_cm\usb_task.o: D:\keil\ARM\k5.06\Bin\..\include\stdint.h
 u_rm_cm\usb_task.o: ../USER/user_c.h
-u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdio.h
-u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdarg.h
-u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\string.h
-u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\math.h
+u_rm_cm\usb_task.o: D:\keil\ARM\k5.06\Bin\..\include\stdio.h
+u_rm_cm\usb_task.o: D:\keil\ARM\k5.06\Bin\..\include\stdarg.h
+u_rm_cm\usb_task.o: D:\keil\ARM\k5.06\Bin\..\include\string.h
+u_rm_cm\usb_task.o: D:\keil\ARM\k5.06\Bin\..\include\math.h
 u_rm_cm\usb_task.o: ../USER/algorithm/arm_math.h
 u_rm_cm\usb_task.o: ../Drivers/CMSIS/Include/core_cm4.h
 u_rm_cm\usb_task.o: ../Drivers/CMSIS/Include/cmsis_version.h
@@ -14,7 +14,7 @@ u_rm_cm\usb_task.o: ../Drivers/CMSIS/Include/cmsis_compiler.h
 u_rm_cm\usb_task.o: ../Drivers/CMSIS/Include/cmsis_armcc.h
 u_rm_cm\usb_task.o: ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS/cmsis_os.h
 u_rm_cm\usb_task.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
-u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stddef.h
+u_rm_cm\usb_task.o: D:\keil\ARM\k5.06\Bin\..\include\stddef.h
 u_rm_cm\usb_task.o: ../Inc/FreeRTOSConfig.h
 u_rm_cm\usb_task.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
 u_rm_cm\usb_task.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h
@@ -116,7 +116,7 @@ u_rm_cm\usb_task.o: ../USER/APP/ist8310_driver_middleware.h
 u_rm_cm\usb_task.o: ../USER/algorithm/AHRS_MiddleWare.h
 u_rm_cm\usb_task.o: ../USER/algorithm/crc8_crc16.h
 u_rm_cm\usb_task.o: ../USER/algorithm/fifo.h
-u_rm_cm\usb_task.o: D:\keil\ARM\ARMCC\Bin\..\include\stdlib.h
+u_rm_cm\usb_task.o: D:\keil\ARM\k5.06\Bin\..\include\stdlib.h
 u_rm_cm\usb_task.o: ../USER/algorithm/mem_mang.h
 u_rm_cm\usb_task.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\usb_task.o: ../USER/algorithm/AHRS.h
