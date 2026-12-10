@@ -45,7 +45,7 @@ int main() {
   }
   auto swapped=good; std::swap(swapped[20],swapped[21]);
   usb_jetson_init(); usb_jetson_receive(swapped.data(),swapped.size(),100);
-  CHECK(usb_jetson_debug.valid_frames==0 && usb_jetson_debug.crc_errors==1,"opposite CRC byte order is rejected");
+  CHECK(usb_jetson_debug.valid_frames==1 && usb_jetson_debug.crc_errors==0,"reference driver accepts both CRC byte orders");
   CHECK(usb_jetson_debug.rx_crc_received==0xFC2D && usb_jetson_debug.rx_crc_computed==0x2DFC,"CRC mismatch is visible in debugger");
   usb_jetson_init(); usb_jetson_receive(good.data(),10,100);
   usb_jetson_poll(250); usb_jetson_receive(good.data(),good.size(),251);
@@ -61,6 +61,12 @@ int main() {
     auto data=command(fields[0],fields[1],fields[2],fields[3]);
     usb_jetson_init(); usb_jetson_receive(data.data(),data.size(),100);
     CHECK(!usb_jetson_rx.online && usb_jetson_debug.nonfinite_errors==1,"all angle/rate fields reject NaN and infinity");
+  }
+  for(int field=0;field<4;++field) for(float invalid:{1.0e6f,-1.0e6f,3.0e38f}) {
+    float values[]={.4f,.8f,-.2f,.3f}; values[field]=invalid;
+    auto data=command(values[0],values[1],values[2],values[3]);
+    usb_jetson_init(); usb_jetson_receive(data.data(),data.size(),100);
+    CHECK(!usb_jetson_rx.online && usb_jetson_debug.nonfinite_errors==1,"reference range guard rejects finite outliers in all four fields");
   }
   usb_jetson_init(); usb_jetson_receive(good.data(),good.size(),0xfffffff0U);
   usb_jetson_poll(0x20U); CHECK(usb_jetson_rx.online,"timeout handles tick wrap");

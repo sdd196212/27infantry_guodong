@@ -1,3 +1,8 @@
+> SUPERSEDED FOR ANGLE SEMANTICS AND RX CRC ORDER: the user supplied the working
+> Downloads/driver implementation after hardware testing. Current behavior uses
+> relative yaw/pitch errors and accepts both CRC byte orders. See
+> ../../jetson-feedforward.md (spec/plan text below is historical).
+
 # Jetson gimbal feedforward design — 2026-12-10
 
 Approved in chat: implement the previously proposed design. Scope is 32_control;

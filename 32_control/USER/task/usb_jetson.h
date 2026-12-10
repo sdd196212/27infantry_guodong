@@ -9,8 +9,10 @@
 #define USB_JETSON_RX_TIMEOUT_MS 150U
 
 /* 22-byte Jetson command: A5 flags yaw yaw_vel pitch pitch_vel 0D 0A CRC.
- * Float32 little endian; angles rad, rates rad/s, same coordinates as feedback.
- * CRC16-USB (A001, init/xorout FFFF), HIGH byte first as in host crc.cpp.
+ * Float32 little endian; yaw/pitch are relative errors (left/nose-up positive).
+ * Rates are rad/s with the same sign as their corresponding error angles.
+ * CRC16-USB (A001, init/xorout FFFF). RX accepts either byte order like the
+ * working driver; feedback TX remains HIGH byte first.
  * flags bit7 is retained only; this link does not authorize firing.
  * Single writer: USB task clears online before publishing, sets it last.
  * Higher-priority gimbal task can then consume all four floats coherently.
@@ -43,6 +45,12 @@ typedef struct {
     uint32_t text_suppressed;
     uint16_t rx_crc_received;
     uint16_t rx_crc_computed;
+    uint32_t rx_crc_low_first_frames;
+    uint8_t rx_crc_order; /* 0=no CRC match, 1=high first, 2=low first. */
+    uint8_t rx_last_ok;   /* CRC, tail and all floats passed for last candidate. */
+    uint8_t rx_last_frame[USB_JETSON_RX_SIZE];
+    uint16_t tx_crc;
+    uint8_t tx_last_frame[USB_JETSON_TX_SIZE]; /* Last encoded candidate, not completion. */
 } usb_jetson_debug_t;
 
 extern volatile usb_jetson_rx_t usb_jetson_rx;

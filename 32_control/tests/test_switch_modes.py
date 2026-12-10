@@ -87,8 +87,8 @@ int main(void)
     c->gimbal_pitch_motor.absolute_angle_set = 0.0f;
     frame(0.1f, 0.05f, 1);
     gimbal_set_control(c);
-    CHECK(NEAR(c->gimbal_yaw_motor.absolute_angle_set, 0.00003f) &&
-          NEAR(c->gimbal_pitch_motor.absolute_angle_set, 0.00001f),
+    CHECK(NEAR(c->gimbal_yaw_motor.absolute_angle_set, -0.00003f) &&
+          NEAR(c->gimbal_pitch_motor.absolute_angle_set, -0.00001f),
           "left middle no longer intercepts right-up vision control");
 
     /* A large vision correction must be rate and acceleration limited before
@@ -101,11 +101,11 @@ int main(void)
     now += 1U;
     frame(1.0f, 0.0f, 1);
     gimbal_set_control(c);
-    CHECK(NEAR(c->gimbal_yaw_motor.absolute_angle_set, 0.00003f),
+    CHECK(NEAR(c->gimbal_yaw_motor.absolute_angle_set, -0.00003f),
           "auto-aim yaw target is acceleration limited on first frame");
     now += 1U;
     gimbal_set_control(c);
-    CHECK(NEAR(c->gimbal_yaw_motor.absolute_angle_set, 0.00009f),
+    CHECK(NEAR(c->gimbal_yaw_motor.absolute_angle_set, -0.00009f),
           "auto-aim yaw target accelerates at the configured limit");
     frame(0.1f, 0.05f, 0);
     CHECK(!gimbal_jetson_control(c), "missing target returns manual control");

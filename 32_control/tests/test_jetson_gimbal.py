@@ -122,35 +122,42 @@ int main(void) {
     usb_jetson_init();
     y->absolute_angle=y->absolute_angle_set=.8f;
     p->absolute_angle=p->absolute_angle_set=p->relative_angle=.1f;
-    frame(.8f,.1f,1); gimbal_set_control(&c);
-    CHECK(NEAR(y->absolute_angle_set,.8f) && NEAR(p->absolute_angle_set,.1f),"absolute targets equal to feedback hold both axes");
-    frame(.9f,.2f,1); gimbal_set_control(&c);
-    CHECK(NEAR(y->absolute_angle_set,.80003f) && NEAR(p->absolute_angle_set,.10001f),"absolute targets move in positive direction with acceleration limits");
+    frame(0,0,1); gimbal_set_control(&c);
+    CHECK(NEAR(y->absolute_angle_set,.8f) && NEAR(p->absolute_angle_set,.1f),"zero visual errors at nonzero IMU attitude must hold both axes");
+    frame(.1f,.1f,1); gimbal_set_control(&c);
+    CHECK(NEAR(y->absolute_angle_set,.79997f) && NEAR(p->absolute_angle_set,.09999f),"positive wire errors produce negative controller corrections with acceleration limits");
     for(int i=0;i<1000;++i) gimbal_set_control(&c);
-    CHECK(fabsf(y->absolute_angle_set-.9f)<.01f && fabsf(p->absolute_angle_set-.2f)<.01f,"repeated cycles converge toward absolute angles without adding feedback again");
+    CHECK(fabsf(y->absolute_angle_set-.7f)<.01f && fabsf(p->absolute_angle_set)<.01f,"one relative-error frame sets one measured-angle correction without repeated integration");
+    frame(0,0,0); gimbal_set_control(&c);
+    y->absolute_angle=y->absolute_angle_set=.8f;
+    p->absolute_angle=p->relative_angle=p->absolute_angle_set=.1f;
+    frame(-.1f,-.05f,1); gimbal_set_control(&c);
+    for(int i=0;i<1000;++i) gimbal_set_control(&c);
+    CHECK(fabsf(y->absolute_angle_set-.9f)<.001f && fabsf(p->absolute_angle_set-.15f)<.001f,"negative wire errors produce positive corrections on both axes");
     frame(.9f,.2f,0); gimbal_set_control(&c);
     y->absolute_angle=y->absolute_angle_set=0;
     p->absolute_angle=p->absolute_angle_set=p->relative_angle=0;
     frame_rate(0,0,.8f,.3f,1); gimbal_set_control(&c);
+    CHECK(NEAR(usb_jetson_rx.yaw_vel,.8f) && NEAR(usb_jetson_rx.pitch_vel,.3f),"coordinate conversion preserves raw received velocity values");
     gimbal_motor_absolute_angle_control(p);
-    CHECK(NEAR(p->motor_gyro_set,.01f),"pitch velocity feedforward ramps at 10 rad/s2 before speed PID");
-    CHECK(NEAR(p->current_set,.01f),"real speed PID receives pitch feedforward");
+    CHECK(NEAR(p->motor_gyro_set,-.01f),"pitch velocity feedforward ramps at 10 rad/s2 before speed PID");
+    CHECK(NEAR(p->current_set,-.01f),"real speed PID receives pitch feedforward");
     gimbal_yaw_smc_angle_control(y);
-    CHECK(fabsf(yaw_smc_controller.dref-1.7188734f)<.001f,"SMC receives explicit limited yaw velocity in degrees per second");
-    CHECK(y->current_set>0,"SMC acts on velocity error even at zero angle error");
+    CHECK(fabsf(yaw_smc_controller.dref+1.7188734f)<.001f,"SMC receives explicit limited yaw velocity in degrees per second");
+    CHECK(y->current_set<0,"SMC acts on velocity error even at zero angle error");
     for(int i=0;i<40;++i) { gimbal_set_control(&c); gimbal_motor_absolute_angle_control(p); }
-    CHECK(NEAR(p->motor_gyro_set,.3f),"pitch feedforward reaches received rad/s value between frames");
+    CHECK(NEAR(p->motor_gyro_set,-.3f),"pitch feedforward reaches received rad/s value between frames");
     // The total speed target is bounded even when angle feedback adds to FF.
     p->gimbal_motor_absolute_angle_pid.kp=10000;
-    p->absolute_angle_set=.2f; gimbal_motor_absolute_angle_control(p);
-    CHECK(NEAR(p->motor_gyro_set,10),"sum of position correction and feedforward respects speed bound");
+    p->absolute_angle_set=-.2f; gimbal_motor_absolute_angle_control(p);
+    CHECK(NEAR(p->motor_gyro_set,-10),"sum of position correction and feedforward respects speed bound");
     p->gimbal_motor_absolute_angle_pid.kp=1;
     frame_rate(0,0,100,-100,1);
     for(int i=0;i<140;++i) gimbal_set_control(&c);
     p->absolute_angle_set=0; gimbal_motor_absolute_angle_control(p);
-    CHECK(NEAR(p->motor_gyro_set,-1),"oversized pitch FF is limited to 1 rad/s");
+    CHECK(NEAR(p->motor_gyro_set,1),"oversized pitch FF is limited to 1 rad/s");
     gimbal_yaw_smc_angle_control(y);
-    CHECK(fabsf(yaw_smc_controller.dref-171.88734f)<.01f,"oversized yaw FF is limited to 3 rad/s");
+    CHECK(fabsf(yaw_smc_controller.dref+171.88734f)<.01f,"oversized yaw FF is limited to 3 rad/s");
     // Lost tracking clears FF immediately; it must not ramp down in manual.
     frame(0,0,0); gimbal_set_control(&c);
     p->absolute_angle_set=p->absolute_angle; gimbal_motor_absolute_angle_control(p);
@@ -174,31 +181,46 @@ int main(void) {
     gimbal_PID_init(&y->gimbal_motor_absolute_angle_pid,10,0,1,0,0);
     PID_init(&y->gimbal_motor_gyro_pid,PID_POSITION,gains,30000,0);
     gimbal_motor_absolute_angle_control(y);
-    CHECK(NEAR(y->motor_gyro_set,.03f),"optional yaw PID consumes the same limited velocity feedforward");
+    CHECK(NEAR(y->motor_gyro_set,-.03f),"optional yaw PID consumes the same limited velocity feedforward");
     frame(0,0,0); gimbal_set_control(&c);
     y->absolute_angle=0; y->absolute_angle_set=2.0f;
     frame_rate(2.5f,0,1,0,1); gimbal_set_control(&c);
+    for(int i=0;i<1000;++i) gimbal_set_control(&c);
     gimbal_yaw_smc_angle_control(y);
     CHECK(NEAR(yaw_smc_controller.dref,0),"yaw lead limit suppresses outward reference velocity");
     // Positive pitch is nose-up and outward FF is inhibited at either mechanical limit.
     p->absolute_angle=p->relative_angle=p->absolute_angle_set=.399f;
-    frame_rate(0,.5f,0,.5f,1); gimbal_set_control(&c); gimbal_motor_absolute_angle_control(p);
+    frame_rate(0,-.5f,0,-.5f,1); gimbal_set_control(&c); gimbal_motor_absolute_angle_control(p);
     CHECK(p->absolute_angle_set<=.399001f && NEAR(p->motor_gyro_set,0),"upper mechanical limit blocks outward pitch FF");
     frame(0,0,0); gimbal_set_control(&c);
     p->absolute_angle=p->relative_angle=p->absolute_angle_set=-.199f;
-    frame_rate(0,-.5f,0,-.5f,1); gimbal_set_control(&c); gimbal_motor_absolute_angle_control(p);
+    frame_rate(0,.5f,0,.5f,1); gimbal_set_control(&c); gimbal_motor_absolute_angle_control(p);
     CHECK(p->absolute_angle_set>=-.199001f && NEAR(p->motor_gyro_set,0),"lower mechanical limit blocks outward pitch FF");
     frame(0,0,0); gimbal_set_control(&c);
     y->absolute_angle=y->absolute_angle_set=3.13f; p->absolute_angle=p->relative_angle=p->absolute_angle_set=0;
-    frame(-3.13f,0,1); gimbal_set_control(&c);
-    CHECK(y->absolute_angle_set>3.13f,"absolute yaw target crosses wrap by shortest path");
+    frame(-.03f,0,1); gimbal_set_control(&c);
+    CHECK(y->absolute_angle_set>3.13f,"relative yaw correction crosses wrap by shortest path");
     now=0xfffffff0U; frame(3.13f,0,1); now=0x20U;
     CHECK(gimbal_jetson_control(&c),"fresh frame remains valid across tick wrap");
     frame(0,0,0); gimbal_set_control(&c);
     y->absolute_angle=y->absolute_angle_set=0;
     p->absolute_angle=p->relative_angle=p->absolute_angle_set=0;
     frame(3.0e38f,0,1); gimbal_set_control(&c);
-    CHECK(isfinite(y->absolute_angle_set),"large finite yaw is normalized without blocking control");
+    CHECK(isfinite(y->absolute_angle_set),"out-of-range yaw cannot block control");
+    // Regression for the reported ~45 degree offset: zero error must never
+    // drive an arbitrary IMU heading toward zero, even with repeated packets.
+    frame(0,0,0); gimbal_set_control(&c);
+    y->absolute_angle=y->absolute_angle_set=-.78539816f;
+    p->absolute_angle=p->relative_angle=p->absolute_angle_set=.12f;
+    for(int i=0;i<100;++i) { frame(0,0,1); gimbal_set_control(&c); }
+    CHECK(NEAR(y->absolute_angle_set,-.78539816f) && NEAR(p->absolute_angle_set,.12f),"zero error preserves a 45-degree IMU offset across new frames");
+    frame(.1f,.05f,1); gimbal_set_control(&c);
+    for(int i=0;i<1000;++i) gimbal_set_control(&c);
+    CHECK(fabsf(y->absolute_angle_set+.88539816f)<.001f && fabsf(p->absolute_angle_set-.07f)<.001f,"one error frame is added to captured feedback once");
+    y->absolute_angle=-.5f; p->absolute_angle=p->relative_angle=.15f;
+    frame(.1f,.05f,1); gimbal_set_control(&c);
+    for(int i=0;i<1000;++i) gimbal_set_control(&c);
+    CHECK(fabsf(y->absolute_angle_set+.6f)<.001f && fabsf(p->absolute_angle_set-.1f)<.001f,"new frame rebases error on new feedback instead of stale target");
     // Planner remains bounded through reversal and stationary-target braking.
     { fp32 target=0, rate=0, previous_rate=0;
       for(int tick=0;tick<2000;++tick) {
@@ -209,7 +231,7 @@ int main(void) {
       }
       CHECK(fabsf(target+.2f)<.001f,"target trajectory brakes and settles at final angle");
     }
-    printf("%s: absolute target and feedforward integration\n",failures?"FAILED":"PASS");
+    printf("%s: relative visual error and feedforward integration\n",failures?"FAILED":"PASS");
     return failures?1:0;
 }
 '''
@@ -235,7 +257,7 @@ int main(void) {
     gimbal_yaw_smc_angle_control(&c.gimbal_yaw_motor);
     CHECK(NEAR(c.gimbal_pitch_motor.motor_gyro_set,0) && NEAR(yaw_smc_controller.dref,0),"gain0 disables both velocity feedforwards");
     frame(.1f,.1f,1); gimbal_set_control(&c);
-    CHECK(c.gimbal_yaw_motor.absolute_angle_set>0 && c.gimbal_pitch_motor.absolute_angle_set>0,"gain0 preserves absolute angle control");
+    CHECK(c.gimbal_yaw_motor.absolute_angle_set<0 && c.gimbal_pitch_motor.absolute_angle_set<0,"gain0 preserves relative-error angle control");
     printf("%s: disabled velocity feedforward\n",failures?"FAILED":"PASS");
     return failures?1:0;
 }

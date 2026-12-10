@@ -1094,20 +1094,26 @@ static bool_t gimbal_jetson_control(gimbal_control_t *control)
     }
 
     /* USB task publishes online last; this higher-priority task cannot read
-     * angles and velocities from different frames. Commands use exactly the
-     * same absolute attitude convention as our feedback sent to Jetson. */
+     * angles and velocities from different frames. Per the working driver,
+     * yaw/pitch are relative errors (left/nose-up positive), not world angles. */
     frame_seq = usb_jetson_rx.frame_seq;
     if (!target_limiter_active || !control->gimbal_yaw_motor.vision_rate_active)
     {
         yaw_target_rate = pitch_target_rate = 0.0f;
+        /* Entry holds the measured attitude, never an old absolute target. */
+        control->gimbal_yaw_motor.absolute_angle_set = control->gimbal_yaw_motor.absolute_angle;
+        control->gimbal_pitch_motor.absolute_angle_set = control->gimbal_pitch_motor.absolute_angle;
         target_limiter_active = 0;
     }
     if (!target_limiter_active || frame_seq != last_frame_seq)
     {
-        /* Bound work even for a CRC-valid but very large finite yaw.
-         * The generic loop wrapper cannot reduce float values with huge ULPs. */
-        desired_yaw_target = rad_format(fmodf(usb_jetson_rx.yaw, 2.0f * PI));
-        desired_pitch_target = usb_jetson_rx.pitch;
+        /* Capture one correction against CURRENT feedback per received frame.
+         * Reusing the same frame must not integrate its error repeatedly.
+         * Zero error at any IMU heading means hold that heading. */
+        desired_yaw_target = rad_format(control->gimbal_yaw_motor.absolute_angle +
+            AUTO_AIM_YAW_INPUT_SIGN * fmodf(usb_jetson_rx.yaw, 2.0f * PI));
+        desired_pitch_target = control->gimbal_pitch_motor.absolute_angle +
+            AUTO_AIM_PITCH_INPUT_SIGN * usb_jetson_rx.pitch;
         last_frame_seq = frame_seq;
         target_limiter_active = 1U;
     }
@@ -1129,11 +1135,11 @@ static bool_t gimbal_jetson_control(gimbal_control_t *control)
 
     control->gimbal_yaw_motor.vision_rate_feedforward = gimbal_auto_aim_feedforward_update(
         control->gimbal_yaw_motor.vision_rate_feedforward,
-        AUTO_AIM_YAW_FF_GAIN * usb_jetson_rx.yaw_vel,
+        AUTO_AIM_YAW_INPUT_SIGN * AUTO_AIM_YAW_FF_GAIN * usb_jetson_rx.yaw_vel,
         AUTO_AIM_YAW_TARGET_RATE_RAD_S, AUTO_AIM_YAW_TARGET_ACCEL_RAD_S2, dt_s);
     control->gimbal_pitch_motor.vision_rate_feedforward = gimbal_auto_aim_feedforward_update(
         control->gimbal_pitch_motor.vision_rate_feedforward,
-        AUTO_AIM_PITCH_FF_GAIN * usb_jetson_rx.pitch_vel,
+        AUTO_AIM_PITCH_INPUT_SIGN * AUTO_AIM_PITCH_FF_GAIN * usb_jetson_rx.pitch_vel,
         AUTO_AIM_PITCH_TARGET_RATE_RAD_S, AUTO_AIM_PITCH_TARGET_ACCEL_RAD_S2, dt_s);
 
     chassis_tilt = control->gimbal_pitch_motor.absolute_angle - control->gimbal_pitch_motor.relative_angle;

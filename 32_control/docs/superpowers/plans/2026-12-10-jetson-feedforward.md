@@ -1,3 +1,8 @@
+> SUPERSEDED FOR ANGLE SEMANTICS AND RX CRC ORDER: the user supplied the working
+> Downloads/driver implementation after hardware testing. Current behavior uses
+> relative yaw/pitch errors and accepts both CRC byte orders. See
+> ../../jetson-feedforward.md (spec/plan text below is historical).
+
 # Jetson Feedforward Implementation Plan
 
 > **For agentic workers:** Execute inline, task by task; the user authorized implementation in this chat. No available executing-plans skill is installed.

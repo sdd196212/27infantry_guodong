@@ -128,7 +128,12 @@
 #define GIMBAL_YAW_CONTROL_SMC 1U
 #define GIMBAL_YAW_CONTROL_ALGORITHM GIMBAL_YAW_CONTROL_SMC
 
-// Jetson commands are absolute angles, rad; velocities use the feedback signs.
+// Working driver: Jetson angles are relative errors, rad, left/nose-up positive.
+// Map vision coordinates to this gimbal's measured coordinates. Bench testing
+// confirms both axes are opposite to the received signs. Apply each sign to
+// BOTH the angular error and velocity feedforward, never to raw USB data.
+#define AUTO_AIM_YAW_INPUT_SIGN   (-1.0f)
+#define AUTO_AIM_PITCH_INPUT_SIGN (-1.0f)
 // Independent gains allow bench tuning or disabling velocity feedforward.
 #ifndef AUTO_AIM_YAW_FF_GAIN
 #define AUTO_AIM_YAW_FF_GAIN 1.0f
