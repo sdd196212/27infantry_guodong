@@ -62,6 +62,31 @@ int main(void)
     CHECK(NEAR(controller.dref, 28.6478898f, 0.001f), "radian entry forwards measured dt");
     CHECK(NEAR(controller.ddref, 14323.9449f, 0.1f), "radian entry yields deg/s squared");
 
+    /* Explicit vision velocity replaces, rather than adds to, angle derivative. */
+    smc_controller_reset(&controller);
+    smc_yaw_controller_tick_rate_rad(&controller, 0.0f, 0.0f, 0.0f, 0.2f, 0.001f);
+    CHECK(NEAR(controller.dref, 11.4591559f, 0.001f), "explicit rad/s becomes deg/s");
+    CHECK(controller.ddref == 0.0f, "explicit-rate entry avoids acceleration kick");
+    CHECK(controller.u > 0.0f, "zero position error still tracks nonzero reference velocity");
+    smc_yaw_controller_tick_rate_rad(&controller, 0.0f, 0.0f, 0.001f, 0.2f, 0.001f);
+    CHECK(NEAR(controller.dref, 11.4591559f, 0.001f), "angle derivative is not added to vision velocity");
+    CHECK(NEAR(controller.ddref, 0.0f, 0.01f), "constant explicit velocity has zero acceleration");
+    smc_yaw_controller_tick_rate_rad(&controller, 0.0f, 0.0f, 0.002f, 0.3f, 0.002f);
+    CHECK(NEAR(controller.ddref, 2864.78898f, 0.1f), "explicit velocity acceleration uses measured dt");
+    CHECK(smc_yaw_controller_tick_rate_rad(&controller, 0, 0, 0, NAN, .001f) == 0 && !controller.initialized,
+          "nonfinite explicit rate resets SMC output");
+    smc_yaw_controller_tick_rate_rad(&controller, 0, 0, 0, .2f, .001f);
+    CHECK(smc_yaw_controller_tick_rate_rad(&controller, 0, 0, 0, .2f, 0) == 0 && !controller.initialized,
+          "invalid period resets explicit-rate controller");
+
+    smc_yaw_controller_tick_rate_rad(&controller, 0, 0, 0, .2f, .001f);
+    smc_yaw_controller_tick_rad(&controller, -.1f, 0, .5f, .001f);
+    CHECK(controller.dref == 0 && controller.ddref == 0 && !controller.explicit_rate,
+          "vision-to-manual transition clears derivative history");
+    smc_yaw_controller_tick_rate_rad(&controller, -.1f, 0, -.5f, -.3f, .001f);
+    CHECK(NEAR(controller.dref, -17.188734f, .001f) && controller.ddref == 0,
+          "manual-to-vision transition uses explicit rate without acceleration kick");
+
     yaw_smc_follow_init(&follow, 1.5f, 0.3490658504f, YAW_SMC_FOLLOW_WAVEFORM_SQUARE);
     yaw_smc_follow_update(&follow, 1U, 0U, 0.0f, &target);
     yaw_smc_follow_update(&follow, 1U, 100U, 0.0f, &target);

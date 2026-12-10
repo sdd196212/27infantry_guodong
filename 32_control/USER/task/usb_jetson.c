@@ -12,6 +12,7 @@ static uint8_t used;
 static uint32_t last_byte_ms;
 
 /* Matches the supplied host crc.cpp: reflected 0x8005, init/xorout FFFF.
+ * CRC bytes are HIGH byte first (host packet.hpp comments are incorrect).
  * This is NOT the referee protocol's table-based CRC. */
 static uint16_t crc16_usb(const uint8_t *data, uint32_t length)
 {
@@ -69,9 +70,9 @@ void usb_jetson_poll(uint32_t now_ms)
 
 void usb_jetson_receive(const uint8_t *data, uint32_t length, uint32_t now_ms)
 {
-    uint32_t i, yaw_bits, pitch_bits;
+    uint32_t i, yaw_bits, yaw_vel_bits, pitch_bits, pitch_vel_bits;
     uint16_t crc;
-    float yaw, pitch;
+    float yaw, yaw_vel, pitch, pitch_vel;
     usb_jetson_poll(now_ms);
     if (data == 0) return;
     for (i = 0; i < length; ++i) {
@@ -84,25 +85,35 @@ void usb_jetson_receive(const uint8_t *data, uint32_t length, uint32_t now_ms)
         frame[used++] = data[i];
         if (used < USB_JETSON_RX_SIZE) continue;
         crc = crc16_usb(frame, USB_JETSON_RX_SIZE - 2U);
-        if (frame[10] != 0x0dU || frame[11] != 0x0aU) {
+        usb_jetson_debug.rx_crc_computed = crc;
+        usb_jetson_debug.rx_crc_received = (uint16_t)(((uint16_t)frame[20] << 8) | frame[21]);
+        if (frame[18] != 0x0dU || frame[19] != 0x0aU) {
             ++usb_jetson_debug.tail_errors;
-        } else if (frame[12] != (uint8_t)(crc >> 8) || frame[13] != (uint8_t)crc) {
+        } else if (frame[20] != (uint8_t)(crc >> 8) || frame[21] != (uint8_t)crc) {
             ++usb_jetson_debug.crc_errors;
         } else {
             yaw_bits = read_u32_le(frame + 2);
-            pitch_bits = read_u32_le(frame + 6);
+            yaw_vel_bits = read_u32_le(frame + 6);
+            pitch_bits = read_u32_le(frame + 10);
+            pitch_vel_bits = read_u32_le(frame + 14);
             /* Reject both NaN and infinity before publishing a float. */
             if ((yaw_bits & 0x7f800000U) == 0x7f800000U ||
-                (pitch_bits & 0x7f800000U) == 0x7f800000U) {
+                (yaw_vel_bits & 0x7f800000U) == 0x7f800000U ||
+                (pitch_bits & 0x7f800000U) == 0x7f800000U ||
+                (pitch_vel_bits & 0x7f800000U) == 0x7f800000U) {
                 ++usb_jetson_debug.nonfinite_errors;
             } else {
                 memcpy(&yaw, &yaw_bits, 4);
+                memcpy(&yaw_vel, &yaw_vel_bits, 4);
                 memcpy(&pitch, &pitch_bits, 4);
+                memcpy(&pitch_vel, &pitch_vel_bits, 4);
                 /* Invalidate before publication: the higher-priority gimbal
                  * task must never consume angles from two different frames. */
                 usb_jetson_rx.online = 0;
                 usb_jetson_rx.yaw = yaw;
+                usb_jetson_rx.yaw_vel = yaw_vel;
                 usb_jetson_rx.pitch = pitch;
+                usb_jetson_rx.pitch_vel = pitch_vel;
                 usb_jetson_rx.flags = frame[1];
                 usb_jetson_rx.tracking = frame[1] & 1U;
                 usb_jetson_rx.id = (frame[1] >> 1) & 7U;

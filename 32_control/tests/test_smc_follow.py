@@ -110,7 +110,7 @@ static yaw_smc_follow_t yaw_smc_follow;
 static smc_controller_t yaw_smc_controller;
 '''
     functions = "\n".join(host.function(host.task, name) for name in (
-        "gimbal_angle_increment_limit", "gimbal_yaw_target_update",
+        "gimbal_PID_clear", "gimbal_angle_increment_limit", "gimbal_yaw_target_update",
         "gimbal_absolute_angle_limit", "gimbal_yaw_smc_follow_control",
         "gimbal_yaw_smc_angle_control"))
     source = BUILD / "integration.c"

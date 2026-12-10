@@ -27,6 +27,7 @@ typedef struct
   fp32 s;
   fp32 u;
   uint8_t initialized;
+  uint8_t explicit_rate; /* Reference mode; transitions reset derivative history. */
 } smc_controller_t;
 
 void smc_controller_init(smc_controller_t *controller);
@@ -36,5 +37,11 @@ fp32 smc_controller_tick_deg(smc_controller_t *controller,
                              fp32 angle_deg, fp32 speed_deg_s, fp32 target_deg, fp32 dt_s);
 fp32 smc_yaw_controller_tick_rad(smc_controller_t *controller,
                                   fp32 angle_rad, fp32 speed_rad_s, fp32 target_rad, fp32 dt_s);
+
+/* Vision rate is the complete reference velocity, rad/s (not an extra derivative).
+ * Acceleration is derived from it; reference-mode transitions avoid derivative kicks. */
+fp32 smc_yaw_controller_tick_rate_rad(smc_controller_t *controller,
+                                     fp32 angle_rad, fp32 speed_rad_s, fp32 target_rad,
+                                     fp32 target_rate_rad_s, fp32 dt_s);
 
 #endif

@@ -3,21 +3,23 @@
 
 #include <stdint.h>
 
-#define USB_JETSON_RX_SIZE        14U
+#define USB_JETSON_RX_SIZE        22U
 #define USB_JETSON_TX_SIZE        16U
 #define USB_JETSON_TX_PERIOD_MS   10U
 #define USB_JETSON_RX_TIMEOUT_MS 150U
 
-/* Host yaw/pitch are relative angular errors in radians, preserved here.
- * Gimbal control runs yaw / negated pitch errors through vision PIDs, then
- * adds their corrections to current absolute angles.
- * flags bit 7 is retained as raw data only; tracking is bit 0.
- * Single writer: USB task, which clears online before publishing and sets it
- * last. The higher-priority gimbal task reads only online, fresh tracked frames.
- * Other/lower-priority readers must provide their own snapshot synchronization. */
+/* 22-byte Jetson command: A5 flags yaw yaw_vel pitch pitch_vel 0D 0A CRC.
+ * Float32 little endian; angles rad, rates rad/s, same coordinates as feedback.
+ * CRC16-USB (A001, init/xorout FFFF), HIGH byte first as in host crc.cpp.
+ * flags bit7 is retained only; this link does not authorize firing.
+ * Single writer: USB task clears online before publishing, sets it last.
+ * Higher-priority gimbal task can then consume all four floats coherently.
+ * Other readers need their own snapshot synchronization. */
 typedef struct {
     float yaw;
+    float yaw_vel;
     float pitch;
+    float pitch_vel;
     uint32_t last_rx_ms;
     uint32_t frame_seq; /* Increments on every valid frame, even within one ms. */
     uint8_t flags;
@@ -39,6 +41,8 @@ typedef struct {
     uint32_t tx_busy;
     uint32_t tx_unavailable;
     uint32_t text_suppressed;
+    uint16_t rx_crc_received;
+    uint16_t rx_crc_computed;
 } usb_jetson_debug_t;
 
 extern volatile usb_jetson_rx_t usb_jetson_rx;

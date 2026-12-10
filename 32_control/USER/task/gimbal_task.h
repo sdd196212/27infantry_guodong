@@ -123,23 +123,19 @@
 // Right switch up enables Jetson absolute-angle aiming and chassis no-follow.
 #define GIMBAL_AUTO_AIM_SWITCH_CHANNEL 0
 
-// Yaw absolute-angle controller selection. PID is the safe default.
+// Yaw absolute-angle controller selection; current tuning uses SMC.
 #define GIMBAL_YAW_CONTROL_PID 0U
 #define GIMBAL_YAW_CONTROL_SMC 1U
 #define GIMBAL_YAW_CONTROL_ALGORITHM GIMBAL_YAW_CONTROL_SMC
 
-// Vision error PID: one update per received frame; output is angle correction (rad).
-// Ki/Kd use per-frame sums/differences in PID_calc, not time-normalized units.
-#define AUTO_AIM_YAW_PID_KP 1.0f
-#define AUTO_AIM_YAW_PID_KI 0.0f
-#define AUTO_AIM_YAW_PID_KD 0.0f
-#define AUTO_AIM_YAW_PID_MAX_OUT 2.0f
-#define AUTO_AIM_YAW_PID_MAX_IOUT 0.2f
-#define AUTO_AIM_PITCH_PID_KP 1.0f
-#define AUTO_AIM_PITCH_PID_KI 0.0f
-#define AUTO_AIM_PITCH_PID_KD 0.0f
-#define AUTO_AIM_PITCH_PID_MAX_OUT 0.5f
-#define AUTO_AIM_PITCH_PID_MAX_IOUT 0.1f
+// Jetson commands are absolute angles, rad; velocities use the feedback signs.
+// Independent gains allow bench tuning or disabling velocity feedforward.
+#ifndef AUTO_AIM_YAW_FF_GAIN
+#define AUTO_AIM_YAW_FF_GAIN 1.0f
+#endif
+#ifndef AUTO_AIM_PITCH_FF_GAIN
+#define AUTO_AIM_PITCH_FF_GAIN 1.0f
+#endif
 
 // 自瞄目标限制：限制视觉目标的角速度和角加速度，避免 SMC 的 ddref 尖峰。
 #define AUTO_AIM_YAW_TARGET_RATE_RAD_S 3.0f
@@ -348,6 +344,9 @@ typedef struct
   fp32 motor_gyro; // rad/s
   // 电机陀螺仪设置
   fp32 motor_gyro_set;
+  // Limited Jetson angular velocity, rad/s. Only valid while vision_rate_active.
+  fp32 vision_rate_feedforward;
+  uint8_t vision_rate_active;
   // 电机速度
   fp32 motor_speed;
 

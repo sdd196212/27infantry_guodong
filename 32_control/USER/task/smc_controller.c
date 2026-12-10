@@ -39,6 +39,7 @@ void smc_controller_reset(smc_controller_t *controller)
   controller->s = 0.0f;
   controller->u = 0.0f;
   controller->initialized = 0U;
+  controller->explicit_rate = 0U;
 }
 
 void smc_controller_init(smc_controller_t *controller)
@@ -53,38 +54,44 @@ void smc_controller_init(smc_controller_t *controller)
   controller->epsilon = SMC_YAW_EPSILON;
 }
 
-fp32 smc_controller_tick_deg(smc_controller_t *controller,
-                             fp32 angle_deg, fp32 speed_deg_s, fp32 target_deg, fp32 dt_s)
+static fp32 smc_controller_tick_reference_deg(smc_controller_t *controller,
+                             fp32 angle_deg, fp32 speed_deg_s, fp32 target_deg, fp32 dt_s,
+                             uint8_t explicit_rate, fp32 reference_rate_deg_s)
 {
   fp32 target_delta;
   fp32 target_speed;
 
   if (controller == NULL || !smc_finite(angle_deg) ||
       !smc_finite(speed_deg_s) || !smc_finite(target_deg) ||
-      !smc_finite(dt_s) || dt_s <= 0.0f)
+      !smc_finite(dt_s) || dt_s <= 0.0f ||
+      (explicit_rate && !smc_finite(reference_rate_deg_s)))
   {
     if (controller != NULL) smc_controller_reset(controller);
     return 0.0f;
   }
 
+  if (controller->initialized && controller->explicit_rate != explicit_rate)
+      smc_controller_reset(controller);
+  controller->explicit_rate = explicit_rate;
   controller->ref = target_deg;
   if (!controller->initialized)
   {
     /* Do not create a derivative kick when SMC is enabled or reset. */
     controller->refl = controller->ref;
-    controller->dref = 0.0f;
+    controller->dref = explicit_rate ? reference_rate_deg_s : 0.0f;
     controller->initialized = 1U;
   }
 
   controller->error = smc_wrap_angle_deg(angle_deg - controller->ref);
   target_delta = smc_wrap_angle_deg(controller->ref - controller->refl);
-  target_speed = target_delta / dt_s;
+  target_speed = explicit_rate ? reference_rate_deg_s : target_delta / dt_s;
   controller->ddref = (target_speed - controller->dref) / dt_s;
   controller->dref = target_speed;
   controller->s = controller->C * controller->error +
                   (speed_deg_s - controller->dref);
 
-  if (fabsf(controller->error) < controller->error_eps)
+  if (fabsf(controller->error) < controller->error_eps &&
+      (!explicit_rate || fabsf(speed_deg_s - controller->dref) < controller->error_eps))
   {
     controller->u = 0.0f;
     controller->refl = controller->ref;
@@ -103,6 +110,13 @@ fp32 smc_controller_tick_deg(smc_controller_t *controller,
   return controller->u;
 }
 
+fp32 smc_controller_tick_deg(smc_controller_t *controller,
+                             fp32 angle_deg, fp32 speed_deg_s, fp32 target_deg, fp32 dt_s)
+{
+  return smc_controller_tick_reference_deg(controller, angle_deg, speed_deg_s,
+                                           target_deg, dt_s, 0U, 0.0f);
+}
+
 fp32 smc_yaw_controller_tick_rad(smc_controller_t *controller,
                                   fp32 angle_rad, fp32 speed_rad_s, fp32 target_rad, fp32 dt_s)
 {
@@ -115,4 +129,15 @@ fp32 smc_yaw_controller_tick_rad(smc_controller_t *controller,
                                  angle_rad * SMC_YAW_RAD_TO_DEG,
                                  speed_rad_s * SMC_YAW_RAD_TO_DEG,
                                  target_rad * SMC_YAW_RAD_TO_DEG, dt_s);
+}
+
+fp32 smc_yaw_controller_tick_rate_rad(smc_controller_t *controller,
+                                     fp32 angle_rad, fp32 speed_rad_s, fp32 target_rad,
+                                     fp32 target_rate_rad_s, fp32 dt_s)
+{
+  return smc_controller_tick_reference_deg(controller,
+                                           angle_rad * SMC_YAW_RAD_TO_DEG,
+                                           speed_rad_s * SMC_YAW_RAD_TO_DEG,
+                                           target_rad * SMC_YAW_RAD_TO_DEG, dt_s, 1U,
+                                           target_rate_rad_s * SMC_YAW_RAD_TO_DEG);
 }

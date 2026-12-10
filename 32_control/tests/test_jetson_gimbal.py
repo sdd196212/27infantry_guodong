@@ -1,8 +1,8 @@
 """Host regression: compile real control function bodies, without STM32 drivers.
 
 Run: python tests/test_jetson_gimbal.py
-Hardware time/offline status and unused PID reset calls are stubbed. The real
-receiver, mode selector, manual input and angle-limit functions are exercised.
+Hardware clock/offline inputs and behaviour dispatch are stubbed. The real
+receiver, mode selectors, PID math, wrap, limits and controller calls run.
 """
 from pathlib import Path
 import re
@@ -42,6 +42,8 @@ preamble = r'''
 #include <math.h>
 #include <string.h>
 #include "usb_jetson.h"
+#include "smc_controller.h"
+#include "yaw_smc_follow.h"
 #define __packed
 typedef float fp32;
 typedef unsigned char bool_t;
@@ -51,7 +53,8 @@ environment = r'''
 #define PI 3.14159265358979323846f
 #define User_yaw 1
 #define User_pitch 2
-#define PITCH_LIMIT_DEADZONE 0.05f
+#define PITCH_LIMIT_DEADZONE 0.001f
+#define YAW_GIMBAL_MOTOR_TOE 1
 #define DBUS_TOE 0
 static uint32_t now = 100;
 static int offline;
@@ -63,14 +66,18 @@ volatile gimbal_yaw_debug_t gimbal_yaw_debug;
 static struct { int tracking; float yaw_radion, pitch_radion; } USB_RxDataNode;
 static uint32_t HAL_GetTick(void) { return now; }
 static int toe_is_error(int id) { (void)id; return offline; }
-static fp32 rad_format(fp32 x) { return remainderf(x, 2.0f * PI); }
-static void gimbal_PID_clear(gimbal_PID_t *p) { memset(p, 0, sizeof(*p)); }
+#define rad_format(x) loop_fp32_constrain((x), -PI, PI)
+
+
 '''
 pid_source = read("USER/algorithm/pid.c")
 pid_macro = pid_source[pid_source.index("#define LimitMax"):].split("\n\n", 1)[0]
 environment += pid_macro + "\n" + "\n".join(function(pid_source, n) for n in ("PID_init", "PID_calc", "PID_clear"))
 deadband = behaviour[behaviour.index("#define rc_deadband_limit"):].split("\n\n", 1)[0]
-functions = "\n".join(function(behaviour, n) for n in (
+environment = environment.replace("#define rad_format(x)", function(read("USER/algorithm/user_lib.c"), "loop_fp32_constrain") + "\n#define rad_format(x)")
+environment += "\n" + function(read("USER/algorithm/user_lib.c"), "abs_limit")
+functions = "\n".join(function(task, n) for n in ("gimbal_PID_init", "gimbal_PID_clear", "gimbal_PID_calc"))
+functions += "\n".join(function(behaviour, n) for n in (
     "gimbal_behavour_set", "gimbal_behaviour_mode_set",
     "gimbal_absolute_angle_control", "gimbal_relative_angle_control"))
 functions += r'''
@@ -85,157 +92,163 @@ void gimbal_behaviour_control_set(fp32 *yaw, fp32 *pitch, gimbal_control_t *c) {
 functions += "\n".join(function(task, n) for n in (
     "gimbal_angle_increment_limit", "gimbal_yaw_target_update",
     "gimbal_absolute_angle_limit", "gimbal_relative_angle_limit",
-    "gimbal_yaw_sine_test_control", "gimbal_jetson_control", "gimbal_set_control"))
+    "gimbal_auto_aim_target_update", "gimbal_auto_aim_feedforward_update", "gimbal_yaw_smc_follow_control",
+    "gimbal_jetson_control", "gimbal_set_control",
+    "gimbal_motor_absolute_angle_control", "gimbal_yaw_smc_angle_control"))
 cases = r'''
 static int failures;
-#define CHECK(condition, description) do { if (!(condition)) { \
-    printf("FAIL: %s (line %d)\n", description, __LINE__); ++failures; } } while (0)
+#define CHECK(x,s) do { if(!(x)) { printf("FAIL: %s (%d)\n",s,__LINE__); ++failures; } } while(0)
 #define NEAR(a,b) (fabsf((a)-(b)) < 0.00001f)
-static void frame(float yaw, float pitch, uint8_t tracking) {
-    uint8_t data[14] = {0xa5, tracking, 0,0,0,0,0,0,0,0,0x0d,0x0a,0,0};
-    uint16_t crc = 0xffff;
-    memcpy(data+2, &yaw, 4); memcpy(data+6, &pitch, 4);
-    for (int i=0; i<12; ++i) {
-        crc ^= data[i];
-        for (int b=0; b<8; ++b) crc = (crc & 1) ? (crc>>1)^0xa001 : crc>>1;
-    }
-    crc ^= 0xffff; data[12] = crc>>8; data[13] = crc;
-    usb_jetson_receive(data, sizeof(data), now);
+static void frame_rate(float yaw,float pitch,float yv,float pv,uint8_t tracking) {
+    uint8_t data[22]={0xa5,tracking}; uint16_t crc=0xffff;
+    memcpy(data+2,&yaw,4); memcpy(data+6,&yv,4);
+    memcpy(data+10,&pitch,4); memcpy(data+14,&pv,4);
+    data[18]=0x0d; data[19]=0x0a;
+    for(int i=0;i<20;++i) { crc^=data[i]; for(int b=0;b<8;++b) crc=(crc&1)?(crc>>1)^0xa001:crc>>1; }
+    crc^=0xffff; data[20]=crc>>8; data[21]=crc;
+    usb_jetson_receive(data,sizeof data,now);
 }
+static void frame(float yaw,float pitch,uint8_t tracking) { frame_rate(yaw,pitch,0,0,tracking); }
 int main(void) {
-    RC_ctrl_t rc = {0}; gimbal_control_t c = {0};
-    c.gimbal_rc_ctrl = &rc;
-    c.gimbal_pitch_motor.max_relative_angle = 0.4f;
-    c.gimbal_pitch_motor.min_relative_angle = -0.2f;
-    c.gimbal_yaw_motor.gimbal_motor_mode = GIMBAL_MOTOR_GYRO;
-    c.gimbal_pitch_motor.gimbal_motor_mode = GIMBAL_MOTOR_GYRO;
-    rc.rc.s[0] = RC_SW_MID; rc.rc.s[1] = RC_SW_MID;
+    RC_ctrl_t rc={0}; gimbal_control_t c={0};
+    gimbal_motor_t *y=&c.gimbal_yaw_motor,*p=&c.gimbal_pitch_motor;
+    c.gimbal_rc_ctrl=&rc; rc.rc.s[0]=RC_SW_UP; rc.rc.s[1]=RC_SW_MID;
+    y->gimbal_motor_mode=p->gimbal_motor_mode=GIMBAL_MOTOR_GYRO;
+    p->max_relative_angle=.4f; p->min_relative_angle=-.2f;
+    smc_controller_init(&yaw_smc_controller);
+    yaw_smc_follow_init(&yaw_smc_follow,1.5f,.2f,YAW_SMC_FOLLOW_WAVEFORM_SQUARE);
+    gimbal_PID_init(&p->gimbal_motor_absolute_angle_pid,10,0,1,0,0);
+    const fp32 gains[]={1,0,0}; PID_init(&p->gimbal_motor_gyro_pid,PID_POSITION,gains,30000,0);
     usb_jetson_init();
-    frame(1.2f, 0.1f, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 1.2f), "positive yaw error corrects the current yaw positively");
-    CHECK(NEAR(c.gimbal_pitch_motor.absolute_angle_set, -0.1f), "Jetson pitch is negated and remains in radians");
-    rc.rc.ch[0] = 400; rc.rc.ch[1] = 400;
-    gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 1.2f), "manual input cannot overwrite a tracked target");
-    frame(0, 0, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0) && NEAR(c.gimbal_pitch_motor.absolute_angle_set, 0), "zero errors produce no correction");
-    frame(-0.6f, -0.1f, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, -0.6f) && NEAR(c.gimbal_pitch_motor.absolute_angle_set, 0.1f), "negative host yaw stays negative while pitch is negated");
-    frame(1.0f, 1.0f, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_pitch_motor.absolute_angle_set, -0.15f), "positive host pitch clamps at the lower limit after negation");
-    frame(-1.0f, -1.0f, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_pitch_motor.absolute_angle_set, 0.35f), "negative host pitch clamps at the upper limit after negation");
-    c.gimbal_yaw_motor.absolute_angle = 0.8f;
-    c.gimbal_pitch_motor.absolute_angle = 0.1f;
-    c.gimbal_pitch_motor.relative_angle = 0.1f;
-    frame(0.2f, 0.05f, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 1.0f) && NEAR(c.gimbal_pitch_motor.absolute_angle_set, 0.05f), "relative errors correct nonzero current angles");
-    c.gimbal_yaw_motor.absolute_angle = 0.9f;
-    c.gimbal_pitch_motor.absolute_angle = 0.08f;
-    c.gimbal_pitch_motor.relative_angle = 0.08f;
-    for (int i=0; i<20; ++i) gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 1.0f) && NEAR(c.gimbal_pitch_motor.absolute_angle_set, 0.05f), "same frame holds target despite changing feedback");
-    frame(0.2f, 0.05f, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 1.1f) && NEAR(c.gimbal_pitch_motor.absolute_angle_set, 0.03f), "new frame at same millisecond uses updated feedback");
-    frame(0, 0, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0.9f) && NEAR(c.gimbal_pitch_motor.absolute_angle_set, 0.08f), "zero error holds current attitude instead of aiming at absolute zero");
-    c.gimbal_yaw_motor.absolute_angle = 3.0f;
-    frame(0.3f, 0, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, -2.9831853f), "relative yaw correction wraps at pi");
-    c.gimbal_yaw_motor.absolute_angle = 0;
-    c.gimbal_pitch_motor.absolute_angle = 0;
-    c.gimbal_pitch_motor.relative_angle = 0;
-    frame(10.0f, 0, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 2.0f), "vision PID bounds yaw correction");
-    frame(1.2f, 0.1f, 0); c.gimbal_yaw_motor.absolute_angle_set = 0; gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, -0.002f), "tracking false falls back to manual");
-    frame(1.2f, 0.1f, 1); now += 149; gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 1.2f), "149 ms old target is valid");
-    now += 1; c.gimbal_yaw_motor.absolute_angle_set = 0; gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, -0.002f), "150 ms timeout works without USB task polling");
-    frame(1.2f, 0.1f, 1); usb_jetson_reset_stream(); c.gimbal_yaw_motor.absolute_angle_set=0; gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, -0.002f), "USB reset invalidates target");
-    frame(1.2f, 0.1f, 1); rc.rc.s[1]=RC_SW_UP; c.gimbal_yaw_motor.absolute_angle_set=0; gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, -0.002f), "left switch up disables aiming");
-    rc.rc.s[1]=RC_SW_DOWN; c.gimbal_yaw_motor.absolute_angle_set=0; gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, -0.002f), "left switch down disables aiming");
-    rc.rc.s[1]=RC_SW_MID; offline=1; c.gimbal_yaw_motor.absolute_angle_set=0; gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, -0.002f), "offline remote cannot activate aiming");
-    offline=0; rc.rc.s[0]=RC_SW_DOWN; c.gimbal_yaw_motor.absolute_angle_set=0; gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, -0.002f), "right switch down vetoes aiming");
-    rc.rc.s[0]=RC_SW_UP; c.gimbal_yaw_motor.gimbal_motor_mode=GIMBAL_MOTOR_ENCONDE;
-    c.gimbal_pitch_motor.gimbal_motor_mode=GIMBAL_MOTOR_ENCONDE;
-    c.gimbal_yaw_motor.absolute_angle_set=0; gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0), "initialization encoder mode is not overwritten");
-    c.gimbal_yaw_motor.gimbal_motor_mode=GIMBAL_MOTOR_RAW;
-    c.gimbal_pitch_motor.gimbal_motor_mode=GIMBAL_MOTOR_RAW;
-    gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0), "RAW calibration/stop is not overwritten");
-    now=0xfffffff0U; frame(0.7f, 0.1f, 1); now=0x20U;
-    c.gimbal_yaw_motor.gimbal_motor_mode=GIMBAL_MOTOR_GYRO;
-    c.gimbal_pitch_motor.gimbal_motor_mode=GIMBAL_MOTOR_GYRO;
-    gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0.7f), "tick wraparound preserves fresh target");
-    rc.rc.s[0]=RC_SW_DOWN; gimbal_behaviour_mode_set(&c);
-    CHECK(c.gimbal_yaw_motor.gimbal_motor_mode==GIMBAL_MOTOR_RAW, "right down stops gimbal");
-    rc.rc.s[0]=RC_SW_UP; gimbal_behaviour_mode_set(&c);
-    CHECK(c.gimbal_yaw_motor.gimbal_motor_mode==GIMBAL_MOTOR_ENCONDE, "startup still initializes");
-    for (int i=0;i<6100;++i) gimbal_behaviour_mode_set(&c);
-    CHECK(c.gimbal_yaw_motor.gimbal_motor_mode==GIMBAL_MOTOR_GYRO && c.gimbal_pitch_motor.gimbal_motor_mode==GIMBAL_MOTOR_GYRO, "left mid selects absolute mode even with right up");
-    rc.rc.s[1]=RC_SW_UP; gimbal_behaviour_mode_set(&c);
-    CHECK(c.gimbal_yaw_motor.gimbal_motor_mode==GIMBAL_MOTOR_ENCONDE, "leaving aiming restores right-up encoder mode");
-    rc.rc.s[1]=RC_SW_MID; c.gimbal_cali.step=GIMBAL_CALI_START_STEP; gimbal_behaviour_mode_set(&c);
-    CHECK(c.gimbal_yaw_motor.gimbal_motor_mode==GIMBAL_MOTOR_RAW, "calibration has priority");
-    printf("%s: Jetson gimbal regression\n", failures ? "FAILED" : "PASS");
-    return failures ? 1 : 0;
+    y->absolute_angle=y->absolute_angle_set=.8f;
+    p->absolute_angle=p->absolute_angle_set=p->relative_angle=.1f;
+    frame(.8f,.1f,1); gimbal_set_control(&c);
+    CHECK(NEAR(y->absolute_angle_set,.8f) && NEAR(p->absolute_angle_set,.1f),"absolute targets equal to feedback hold both axes");
+    frame(.9f,.2f,1); gimbal_set_control(&c);
+    CHECK(NEAR(y->absolute_angle_set,.80003f) && NEAR(p->absolute_angle_set,.10001f),"absolute targets move in positive direction with acceleration limits");
+    for(int i=0;i<1000;++i) gimbal_set_control(&c);
+    CHECK(fabsf(y->absolute_angle_set-.9f)<.01f && fabsf(p->absolute_angle_set-.2f)<.01f,"repeated cycles converge toward absolute angles without adding feedback again");
+    frame(.9f,.2f,0); gimbal_set_control(&c);
+    y->absolute_angle=y->absolute_angle_set=0;
+    p->absolute_angle=p->absolute_angle_set=p->relative_angle=0;
+    frame_rate(0,0,.8f,.3f,1); gimbal_set_control(&c);
+    gimbal_motor_absolute_angle_control(p);
+    CHECK(NEAR(p->motor_gyro_set,.01f),"pitch velocity feedforward ramps at 10 rad/s2 before speed PID");
+    CHECK(NEAR(p->current_set,.01f),"real speed PID receives pitch feedforward");
+    gimbal_yaw_smc_angle_control(y);
+    CHECK(fabsf(yaw_smc_controller.dref-1.7188734f)<.001f,"SMC receives explicit limited yaw velocity in degrees per second");
+    CHECK(y->current_set>0,"SMC acts on velocity error even at zero angle error");
+    for(int i=0;i<40;++i) { gimbal_set_control(&c); gimbal_motor_absolute_angle_control(p); }
+    CHECK(NEAR(p->motor_gyro_set,.3f),"pitch feedforward reaches received rad/s value between frames");
+    // The total speed target is bounded even when angle feedback adds to FF.
+    p->gimbal_motor_absolute_angle_pid.kp=10000;
+    p->absolute_angle_set=.2f; gimbal_motor_absolute_angle_control(p);
+    CHECK(NEAR(p->motor_gyro_set,10),"sum of position correction and feedforward respects speed bound");
+    p->gimbal_motor_absolute_angle_pid.kp=1;
+    frame_rate(0,0,100,-100,1);
+    for(int i=0;i<140;++i) gimbal_set_control(&c);
+    p->absolute_angle_set=0; gimbal_motor_absolute_angle_control(p);
+    CHECK(NEAR(p->motor_gyro_set,-1),"oversized pitch FF is limited to 1 rad/s");
+    gimbal_yaw_smc_angle_control(y);
+    CHECK(fabsf(yaw_smc_controller.dref-171.88734f)<.01f,"oversized yaw FF is limited to 3 rad/s");
+    // Lost tracking clears FF immediately; it must not ramp down in manual.
+    frame(0,0,0); gimbal_set_control(&c);
+    p->absolute_angle_set=p->absolute_angle; gimbal_motor_absolute_angle_control(p);
+    CHECK(NEAR(p->motor_gyro_set,0),"tracking loss clears feedforward immediately");
+    frame_rate(0,0,1,.5f,1); gimbal_set_control(&c);
+    now+=150; gimbal_set_control(&c); p->absolute_angle_set=p->absolute_angle;
+    gimbal_motor_absolute_angle_control(p); CHECK(NEAR(p->motor_gyro_set,0),"150ms stale frame clears feedforward without USB polling");
+    frame_rate(0,0,1,.5f,1); gimbal_set_control(&c); usb_jetson_reset_stream();
+    gimbal_set_control(&c); p->absolute_angle_set=p->absolute_angle; gimbal_motor_absolute_angle_control(p);
+    CHECK(NEAR(p->motor_gyro_set,0),"stream reset clears feedforward");
+    frame_rate(0,0,1,.5f,1); gimbal_set_control(&c); rc.rc.s[0]=RC_SW_MID;
+    gimbal_set_control(&c); p->absolute_angle_set=p->absolute_angle; gimbal_motor_absolute_angle_control(p);
+    CHECK(NEAR(p->motor_gyro_set,0),"switch exit clears feedforward"); rc.rc.s[0]=RC_SW_UP;
+    frame_rate(0,0,1,.5f,1); offline=1; CHECK(!gimbal_jetson_control(&c),"remote offline cannot activate vision"); offline=0;
+    y->gimbal_motor_mode=GIMBAL_MOTOR_RAW; CHECK(!gimbal_jetson_control(&c),"RAW/calibration has priority");
+    y->gimbal_motor_mode=GIMBAL_MOTOR_ENCONDE; CHECK(!gimbal_jetson_control(&c),"encoder/init has priority"); y->gimbal_motor_mode=GIMBAL_MOTOR_GYRO;
+    frame(0,0,0); gimbal_set_control(&c);
+    y->absolute_angle=y->absolute_angle_set=0;
+    p->absolute_angle=p->relative_angle=p->absolute_angle_set=0;
+    frame_rate(0,0,1,.5f,1); gimbal_set_control(&c);
+    gimbal_PID_init(&y->gimbal_motor_absolute_angle_pid,10,0,1,0,0);
+    PID_init(&y->gimbal_motor_gyro_pid,PID_POSITION,gains,30000,0);
+    gimbal_motor_absolute_angle_control(y);
+    CHECK(NEAR(y->motor_gyro_set,.03f),"optional yaw PID consumes the same limited velocity feedforward");
+    frame(0,0,0); gimbal_set_control(&c);
+    y->absolute_angle=0; y->absolute_angle_set=2.0f;
+    frame_rate(2.5f,0,1,0,1); gimbal_set_control(&c);
+    gimbal_yaw_smc_angle_control(y);
+    CHECK(NEAR(yaw_smc_controller.dref,0),"yaw lead limit suppresses outward reference velocity");
+    // Positive pitch is nose-up and outward FF is inhibited at either mechanical limit.
+    p->absolute_angle=p->relative_angle=p->absolute_angle_set=.399f;
+    frame_rate(0,.5f,0,.5f,1); gimbal_set_control(&c); gimbal_motor_absolute_angle_control(p);
+    CHECK(p->absolute_angle_set<=.399001f && NEAR(p->motor_gyro_set,0),"upper mechanical limit blocks outward pitch FF");
+    frame(0,0,0); gimbal_set_control(&c);
+    p->absolute_angle=p->relative_angle=p->absolute_angle_set=-.199f;
+    frame_rate(0,-.5f,0,-.5f,1); gimbal_set_control(&c); gimbal_motor_absolute_angle_control(p);
+    CHECK(p->absolute_angle_set>=-.199001f && NEAR(p->motor_gyro_set,0),"lower mechanical limit blocks outward pitch FF");
+    frame(0,0,0); gimbal_set_control(&c);
+    y->absolute_angle=y->absolute_angle_set=3.13f; p->absolute_angle=p->relative_angle=p->absolute_angle_set=0;
+    frame(-3.13f,0,1); gimbal_set_control(&c);
+    CHECK(y->absolute_angle_set>3.13f,"absolute yaw target crosses wrap by shortest path");
+    now=0xfffffff0U; frame(3.13f,0,1); now=0x20U;
+    CHECK(gimbal_jetson_control(&c),"fresh frame remains valid across tick wrap");
+    frame(0,0,0); gimbal_set_control(&c);
+    y->absolute_angle=y->absolute_angle_set=0;
+    p->absolute_angle=p->relative_angle=p->absolute_angle_set=0;
+    frame(3.0e38f,0,1); gimbal_set_control(&c);
+    CHECK(isfinite(y->absolute_angle_set),"large finite yaw is normalized without blocking control");
+    // Planner remains bounded through reversal and stationary-target braking.
+    { fp32 target=0, rate=0, previous_rate=0;
+      for(int tick=0;tick<2000;++tick) {
+        fp32 requested=tick<500?.4f:-.2f;
+        target=gimbal_auto_aim_target_update(target,requested,&rate,3,30,.001f,User_yaw);
+        CHECK(fabsf(rate)<=3.00001f && fabsf(rate-previous_rate)<=.03001f,"target trajectory bounds velocity and acceleration during reversal");
+        previous_rate=rate;
+      }
+      CHECK(fabsf(target+.2f)<.001f,"target trajectory brakes and settles at final angle");
+    }
+    printf("%s: absolute target and feedforward integration\n",failures?"FAILED":"PASS");
+    return failures?1:0;
 }
 '''
-pid_cases = cases[:cases.index("int main(void)")] + r'''
+
+support = r'''
+static smc_controller_t yaw_smc_controller;
+static yaw_smc_follow_t yaw_smc_follow;
+'''
+
+disabled_cases = cases[:cases.index("int main(void)")] + r'''
 int main(void) {
-    RC_ctrl_t rc = {0}; gimbal_control_t c = {0};
-    c.gimbal_rc_ctrl = &rc;
-    c.gimbal_pitch_motor.max_relative_angle = 0.4f;
-    c.gimbal_pitch_motor.min_relative_angle = -0.2f;
-    c.gimbal_yaw_motor.gimbal_motor_mode = GIMBAL_MOTOR_GYRO;
-    c.gimbal_pitch_motor.gimbal_motor_mode = GIMBAL_MOTOR_GYRO;
-    rc.rc.s[0] = RC_SW_MID; rc.rc.s[1] = RC_SW_MID;
-    usb_jetson_init();
-    // Test gains Kp=.5, Ki=.1, Kd=.2. Hand-calculated per-frame outputs.
-    frame(0.1f, -0.1f, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0.08f) && NEAR(c.gimbal_pitch_motor.absolute_angle_set, 0.08f), "both axes run independent P/I/D calculations");
-    for (int i=0; i<20; ++i) gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0.08f), "one frame cannot repeatedly integrate");
-    frame(0.2f, 0, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0.15f) && NEAR(c.gimbal_pitch_motor.absolute_angle_set, -0.01f), "next frame updates integral and derivative once per axis");
-    now += 150; gimbal_set_control(&c);
-    frame(0.1f, -0.1f, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0.08f), "timeout clears PID history before reacquisition");
-    frame(0.2f, 0, 1); gimbal_set_control(&c);
-    rc.rc.s[1] = RC_SW_UP; gimbal_set_control(&c);
-    rc.rc.s[1] = RC_SW_MID; frame(0.1f, 0, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0.08f), "switch exit clears PID history");
-    frame(0.2f, 0, 1); gimbal_set_control(&c);
-    frame(0, 0, 0); gimbal_set_control(&c);
-    frame(0.1f, 0, 1); gimbal_set_control(&c);
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0.08f), "tracking loss clears PID history");
-    for (int i=0; i<50; ++i) { frame(1.0f, 0, 1); gimbal_set_control(&c); }
-    CHECK(NEAR(c.gimbal_yaw_motor.absolute_angle_set, 0.7f), "vision integral is bounded at 0.2 rad");
-    printf("%s: vision PID state regression\n", failures ? "FAILED" : "PASS");
-    return failures ? 1 : 0;
+    RC_ctrl_t rc={0}; gimbal_control_t c={0};
+    c.gimbal_rc_ctrl=&rc; rc.rc.s[0]=RC_SW_UP;
+    c.gimbal_yaw_motor.gimbal_motor_mode=c.gimbal_pitch_motor.gimbal_motor_mode=GIMBAL_MOTOR_GYRO;
+    c.gimbal_pitch_motor.max_relative_angle=.4f; c.gimbal_pitch_motor.min_relative_angle=-.2f;
+    const fp32 gains[]={1,0,0};
+    smc_controller_init(&yaw_smc_controller); usb_jetson_init();
+    gimbal_PID_init(&c.gimbal_pitch_motor.gimbal_motor_absolute_angle_pid,10,0,1,0,0);
+    PID_init(&c.gimbal_pitch_motor.gimbal_motor_gyro_pid,PID_POSITION,gains,30000,0);
+    frame_rate(0,0,1,1,1);
+    for(int i=0;i<100;++i) gimbal_set_control(&c);
+    gimbal_motor_absolute_angle_control(&c.gimbal_pitch_motor);
+    gimbal_yaw_smc_angle_control(&c.gimbal_yaw_motor);
+    CHECK(NEAR(c.gimbal_pitch_motor.motor_gyro_set,0) && NEAR(yaw_smc_controller.dref,0),"gain0 disables both velocity feedforwards");
+    frame(.1f,.1f,1); gimbal_set_control(&c);
+    CHECK(c.gimbal_yaw_motor.absolute_angle_set>0 && c.gimbal_pitch_motor.absolute_angle_set>0,"gain0 preserves absolute angle control");
+    printf("%s: disabled velocity feedforward\n",failures?"FAILED":"PASS");
+    return failures?1:0;
 }
 '''
 
 if __name__ == "__main__":
-    temp = ROOT / "work" / "jetson-gimbal-test"
-    temp.mkdir(parents=True, exist_ok=True)
-    source = Path(temp) / "test.c"
-    exe = Path(temp) / "test.exe"
-    for label, test_headers, test_cases in (
-        ("default", headers, cases),
-        ("pid-state", re.sub(r"(#define AUTO_AIM_(?:YAW|PITCH)_PID_K)([PID]) [^\n]+",
-                             lambda m: m[1] + m[2] + " " + {"P": "0.5f", "I": "0.1f", "D": "0.2f"}[m[2]], headers), pid_cases),
-    ):
-        source.write_text(preamble + test_headers + environment + deadband + "\n" + functions + test_cases, encoding="utf-8")
-        subprocess.run([os.environ.get("CC", "gcc"), "-std=c99", "-O0", "-I" + str(ROOT / "USER/task"),
-                        str(source), str(ROOT / "USER/task/usb_jetson.c"), "-lm", "-o", str(exe)], check=True)
-        subprocess.run([str(exe)], check=True)
+    temp=ROOT/"work/jetson-gimbal-test"
+    temp.mkdir(parents=True,exist_ok=True)
+    source=temp/"test.c"; exe=temp/"test.exe"
+    for label,test_cases,defines in (("enabled",cases,()),("disabled",disabled_cases,("-DAUTO_AIM_YAW_FF_GAIN=0.0f","-DAUTO_AIM_PITCH_FF_GAIN=0.0f"))):
+        source.write_text(preamble+headers+environment+support+deadband+"\n"+functions+test_cases,encoding="utf-8")
+        subprocess.run([os.environ.get("CC","gcc"),"-std=c99","-Wall","-Wextra","-Werror",
+                        "-Wno-unused-function","-Wno-unused-variable",*defines,"-I"+str(ROOT/"USER/task"),str(source),
+                        *[str(ROOT/"USER/task"/p) for p in ("usb_jetson.c","smc_controller.c","yaw_smc_follow.c")],
+                        "-lm","-o",str(exe)],check=True)
+        subprocess.run([str(exe)],check=True,timeout=10)
