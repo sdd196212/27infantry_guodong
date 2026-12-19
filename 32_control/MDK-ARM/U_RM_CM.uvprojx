@@ -1351,6 +1351,11 @@
               <FilePath>..\USER\task\usb_jetson.c</FilePath>
             </File>
             <File>
+              <FileName>pitch_gravity_ff.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\USER\task\pitch_gravity_ff.c</FilePath>
+            </File>
+            <File>
               <FileName>smc_controller.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\USER\task\smc_controller.c</FilePath>

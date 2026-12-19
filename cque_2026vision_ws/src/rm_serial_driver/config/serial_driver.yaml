@@ -1,0 +1,31 @@
+/rm_serial_driver:
+  ros__parameters:
+    device_name: /dev/ttyUSB0
+    baud_rate: 115200
+    flow_control: none
+    parity: none
+    stop_bits: "1"
+    fire_control_enable: true
+    fallback_bullet_speed: 25.0    # 未收到下位机弹速时仅用于瞄准
+    predict_extra_time: 0.0
+    gimbal_rate_damping: 0.0      # 秒；0=关闭，建议 0.02~0.1
+    damping_max_deg: 2.0          # 阻尼修正的最大角度
+    fire_near_tolerance_deg: 3.0
+    fire_far_tolerance_deg: 2.0
+    fire_judge_distance: 2.0
+    fire_max_command_jump_deg: 6.0
+    armor_switch_hysteresis_deg: 3.0
+    anti_spin_min_speed: 2.0
+    anti_spin_coming_angle_deg: 60.0
+    anti_spin_leaving_angle_deg: 20.0
+    normal_armor_max_angle_deg: 60.0
+    feedback_timeout: 0.15
+    fire_confirm_count: 2
+    # 角速度前馈：随 yaw/pitch 一起下发瞄准点视线角速度（rad/s）
+    feedforward_enable: true
+    feedforward_yaw_gain: 1.0     # 前馈增益，1.0=直接使用解算值
+    feedforward_pitch_gain: 1.0
+    feedforward_smoothing: 0.5    # EMA 系数，1.0=不平滑
+    feedforward_max_yaw_rate_deg: 720.0
+    feedforward_max_pitch_rate_deg: 360.0
+

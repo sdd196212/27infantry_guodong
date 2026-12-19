@@ -16,11 +16,13 @@
 
 #include "user_c.h"
 #include "dm_gimbal_pitch.h"
+#include "pitch_gravity_ff.h"
 #include "gimbal_yaw_debug.h"
 #include "usb_jetson.h"
 #include "smc_controller.h"
 #include "yaw_smc_follow.h"
 #include <math.h>
+#include <float.h>
 
 extern TIM_HandleTypeDef htim8;
 
@@ -203,12 +205,15 @@ static fp32 gimbal_pitch_torque_command(const gimbal_control_t *gimbal)
 {
   const gimbal_motor_t *pitch_motor;
   fp32 torque;
+  pitch_gravity_debug_t sample = {0};
 
   if (gimbal == NULL)
   {
+    pitch_gravity_debug = sample;
     return 0.0f;
   }
   pitch_motor = &gimbal->gimbal_pitch_motor;
+  sample.angle_deg = pitch_motor->absolute_angle * PITCH_GRAVITY_RAD_TO_DEG;
 
   if (gimbal_pitch_cali_torque_step(gimbal))
   {
@@ -220,11 +225,23 @@ static fp32 gimbal_pitch_torque_command(const gimbal_control_t *gimbal)
     // 无力模式：raw 输出保持 0
     torque = 0.0f;
   }
+  else if (pitch_motor->gimbal_motor_mode == GIMBAL_MOTOR_GYRO ||
+           pitch_motor->gimbal_motor_mode == GIMBAL_MOTOR_ENCONDE)
+  {
+    // Closed-loop PID output is in legacy current units; gravity is already Nm.
+    // Use measured absolute pitch: gravity follows attitude to the world, not
+    // the encoder-relative/command angle or the vision input sign mapping.
+    sample.pid_torque_nm = pitch_motor->current_set * PITCH_SPEED_OUT_TO_TORQUE;
+    sample.gravity_torque_nm = pitch_gravity_lookup_nm(pitch_motor->absolute_angle);
+    sample.active = pitch_gravity_enabled ? 1U : 0U;
+    torque = sample.pid_torque_nm + sample.gravity_torque_nm;
+  }
   else
   {
-    // 陀螺仪/编码器闭环：速度环输出是原 6020 电流量纲，线性折算成力矩
-    torque = pitch_motor->current_set * PITCH_SPEED_OUT_TO_TORQUE;
+    torque = 0.0f;
   }
+
+  if (!(torque >= -FLT_MAX && torque <= FLT_MAX)) torque = 0.0f;
 
 // 俯仰角是否翻转
 #if PITCH_TURN
@@ -234,12 +251,16 @@ static fp32 gimbal_pitch_torque_command(const gimbal_control_t *gimbal)
   if (torque > GIMBAL_PITCH_MAX_TORQUE)
   {
     torque = GIMBAL_PITCH_MAX_TORQUE;
+    sample.saturated = 1U;
   }
   else if (torque < -GIMBAL_PITCH_MAX_TORQUE)
   {
     torque = -GIMBAL_PITCH_MAX_TORQUE;
+    sample.saturated = 1U;
   }
 
+  sample.motor_torque_nm = torque;
+  pitch_gravity_debug = sample;
   return torque;
 }
 

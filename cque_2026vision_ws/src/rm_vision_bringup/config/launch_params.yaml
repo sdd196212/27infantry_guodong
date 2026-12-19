@@ -1,0 +1,14 @@
+camera: hik
+
+odom2camera:
+  # ⚠️ 当前启动方式下这份配置【不生效】：
+  #    common.py 传给 xacro 的参数名是 xyz:= / rpy:=，而 rm_gimbal.urdf.xacro
+  #    里声明的是 camera_xyz / camera_rpy，名字对不上，传参被忽略，
+  #    实际 TF 用的是 URDF 里的 default 值。
+  # 这里先保持与 URDF 一致，避免以后修好传参时行为突变。
+  xyz: "0.195 -0.067 0.30"
+  rpy: "3.1415926 0 0"
+
+detector_log_level: INFO
+tracker_log_level: INFO
+serial_log_level: INFO

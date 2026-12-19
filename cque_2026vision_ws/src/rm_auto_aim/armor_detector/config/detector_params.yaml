@@ -1,0 +1,15 @@
+/armor_detector:
+  ros__parameters:
+    engine_path: "Model/tensorrt_model/0526.engine"
+    device: "GPU"
+    detect_color: 1        # 0 = red, 1 = blue
+    prob_threshold: 0.50
+    nms_threshold: 0.45
+    debug: true            # true = 发布带框图像，false = 不发布（节省资源）
+    use_roi: false
+    roi_x: 0
+    roi_y: 0
+    roi_width: -1
+    roi_height: -1
+    gate_roi_by_distance: true
+    roi_start_distance: 4.5

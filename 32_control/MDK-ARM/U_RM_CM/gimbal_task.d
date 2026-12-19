@@ -121,5 +121,7 @@ u_rm_cm\gimbal_task.o: ../USER/algorithm/macro_mutex.h
 u_rm_cm\gimbal_task.o: ../USER/algorithm/AHRS.h
 u_rm_cm\gimbal_task.o: ../USER/Mydrivers/dm_gimbal_pitch.h
 u_rm_cm\gimbal_task.o: ../USER/Mydrivers/dm_motor.h
+u_rm_cm\gimbal_task.o: ..\USER\task\pitch_gravity_ff.h
 u_rm_cm\gimbal_task.o: ..\USER\task\gimbal_yaw_debug.h
 u_rm_cm\gimbal_task.o: ..\USER\task\smc_controller.h
+u_rm_cm\gimbal_task.o: D:\keil\ARM\k5.06\Bin\..\include\float.h
